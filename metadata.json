@@ -1,0 +1,6 @@
+{
+  "name": "SAVE THE LAST DROP",
+  "description": "A 3D third-person adventure, exploration, puzzle and simulation game about water conservation and community restoration in Aqualand.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

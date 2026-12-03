@@ -1,0 +1,1455 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  AreaId,
+  ChallengeBestRecord,
+  ChallengeId,
+  ChapterId,
+  DialogueChoice,
+  GameMode,
+  GameSaveData,
+  GameSettings,
+  GameState,
+  InteractiveObject,
+  InventoryItem,
+  MedalRank,
+  NPCData,
+  StoryDiscovery,
+  WeatherType,
+} from './types';
+import {
+  DEFAULT_SETTINGS,
+  INITIAL_ACHIEVEMENTS,
+  INITIAL_INVENTORY,
+  INITIAL_MISSIONS,
+} from './game/gameData';
+import {
+  ChallengeDef,
+  computeChapterForMission,
+  evaluateEnding,
+  loadChallengeRecords,
+  saveChallengeResult,
+} from './game/storyManager';
+import { GameEngine, InteractTarget } from './game/gameEngine';
+import { soundManager } from './audio/soundManager';
+
+import { MainMenu } from './components/MainMenu';
+import { HUD } from './components/HUD';
+import { InventoryModal } from './components/InventoryModal';
+import { JournalModal } from './components/JournalModal';
+import { MapModal } from './components/MapModal';
+import { PuzzleModal } from './components/PuzzleModal';
+import { DialogueBox } from './components/DialogueBox';
+import { SettingsModal } from './components/SettingsModal';
+import { SaveLoadModal } from './components/SaveLoadModal';
+import { AchievementsModal } from './components/AchievementsModal';
+import { CinematicOverlay } from './components/CinematicOverlay';
+import { CreditsModal } from './components/CreditsModal';
+import { EndingScreen } from './components/EndingScreen';
+import { ChallengeModeModal } from './components/ChallengeModeModal';
+import {
+  Play,
+  Home,
+  Save,
+  FolderOpen,
+  Settings as SettingsIcon,
+  Award,
+  Droplet,
+} from 'lucide-react';
+
+const SAVE_VERSION = 3;
+const STORY_SAVE_KEY = 'SAVE_THE_LAST_DROP_STORY_V3';
+const LEGACY_AUTOSAVE_KEY = 'SAVE_THE_LAST_DROP_AUTOSAVE_V2';
+const SLOT_KEYS = [
+  'SAVE_THE_LAST_DROP_SLOT_0',
+  'SAVE_THE_LAST_DROP_SLOT_1',
+  'SAVE_THE_LAST_DROP_SLOT_2',
+];
+const WEATHER_CYCLE: WeatherType[] = [
+  'clear',
+  'morning_mist',
+  'cloudy',
+  'light_rain',
+  'heavy_rain',
+];
+
+const ALL_AREAS: AreaId[] = [
+  'village_centre',
+  'riverbank',
+  'water_station',
+  'forest_trail',
+  'hilltop_reservoir',
+];
+
+function computeUnlockedAreas(missionId: number, storyCompleted: boolean): AreaId[] {
+  if (storyCompleted) return [...ALL_AREAS];
+  const unlocked: AreaId[] = ['village_centre'];
+  if (missionId >= 2) unlocked.push('riverbank');
+  if (missionId >= 3) {
+    unlocked.push('water_station');
+    unlocked.push('forest_trail');
+  }
+  if (missionId >= 6) unlocked.push('hilltop_reservoir');
+  return unlocked;
+}
+
+function createFreshSave(settings: GameSettings, gameMode: GameMode = 'story'): GameSaveData {
+  return {
+    version: SAVE_VERSION,
+    gameMode,
+    currentChapter: 1,
+    currentMissionId: 1,
+    restorationPoints: 0,
+    waterSim: {
+      communitySupplyPct: 24,
+      waterQualityPct: 35,
+      reservoirCapacityLiters: 10000,
+      reservoirStoredLiters: 2400,
+      leakLossPerMin: 185,
+      flowRestoredPerMin: 30,
+      samplesCollected: 0,
+      samplesTestedClean: 0,
+    },
+    pipesRepairedCount: 0,
+    puzzlesSolvedCount: 0,
+    collectiblesFoundCount: 0,
+    playerPos: [0, 0, 5],
+    timeOfDay: 9.5,
+    weather: 'clear',
+    inventory: INITIAL_INVENTORY.map((i) => ({ ...i })),
+    missions: INITIAL_MISSIONS.map((m) => ({
+      ...m,
+      objectives: m.objectives.map((o) => ({ ...o })),
+      optionalObjectives: m.optionalObjectives?.map((o) => ({ ...o })),
+    })),
+    unlockedAreas: ['village_centre'],
+    repairedObjectIds: [],
+    collectedIds: [],
+    talkedNpcIds: [],
+    playerChoices: [],
+    discoveries: [],
+    achievements: INITIAL_ACHIEVEMENTS.map((a) => ({ ...a })),
+    settings,
+    storyCompleted: false,
+    timestamp: Date.now(),
+  };
+}
+
+function validateSaveData(raw: unknown): GameSaveData | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const d = raw as Partial<GameSaveData>;
+  if (
+    (d.version !== SAVE_VERSION && d.version !== 2) ||
+    typeof d.currentMissionId !== 'number' ||
+    !Array.isArray(d.missions) ||
+    !Array.isArray(d.inventory) ||
+    !d.waterSim
+  ) {
+    return null;
+  }
+
+  const base = createFreshSave(DEFAULT_SETTINGS, d.gameMode || 'story');
+  const mergedMissions = base.missions.map((template) => {
+    const saved = d.missions?.find((sm) => sm.id === template.id);
+    if (!saved) return template;
+    return {
+      ...template,
+      ...saved,
+      chapter: saved.chapter || template.chapter,
+      objectives: template.objectives.map((to) => {
+        const so = saved.objectives?.find((o) => o.id === to.id);
+        return so ? { ...to, completed: !!so.completed } : to;
+      }),
+      optionalObjectives: template.optionalObjectives?.map((to) => {
+        const so = saved.optionalObjectives?.find((o) => o.id === to.id);
+        return so ? { ...to, completed: !!so.completed } : to;
+      }),
+    };
+  });
+
+  const derivedChapter = d.currentChapter || computeChapterForMission(d.currentMissionId);
+  const derivedUnlocked =
+    Array.isArray(d.unlockedAreas) && d.unlockedAreas.length > 0
+      ? d.unlockedAreas
+      : computeUnlockedAreas(d.currentMissionId, !!d.storyCompleted);
+
+  return {
+    ...base,
+    ...d,
+    version: SAVE_VERSION,
+    gameMode: d.gameMode || 'story',
+    currentChapter: derivedChapter,
+    unlockedAreas: Array.from(new Set(['village_centre', ...derivedUnlocked])),
+    missions: mergedMissions,
+    playerChoices: Array.isArray(d.playerChoices) ? d.playerChoices : [],
+    discoveries: Array.isArray(d.discoveries) ? d.discoveries : [],
+    settings: {
+      ...DEFAULT_SETTINGS,
+      ...(d.settings || {}),
+      keyBindings: {
+        ...DEFAULT_SETTINGS.keyBindings,
+        ...((d.settings && d.settings.keyBindings) || {}),
+      },
+    },
+  };
+}
+
+function readSlot(key: string): GameSaveData | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    return validateSaveData(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+function readStorySave(): GameSaveData | null {
+  return readSlot(STORY_SAVE_KEY) || readSlot(LEGACY_AUTOSAVE_KEY);
+}
+
+export default function App() {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const engineRef = useRef<GameEngine | null>(null);
+
+  const [gameState, setGameState] = useState<GameState>('menu');
+  const [sessionActive, setSessionActive] = useState<boolean>(false);
+  const [returnStateAfterSubmenu, setReturnStateAfterSubmenu] = useState<GameState>('menu');
+  const [saveLoadMode, setSaveLoadMode] = useState<'save' | 'load'>('load');
+  const [slots, setSlots] = useState<(GameSaveData | null)[]>(() =>
+    SLOT_KEYS.map((k) => readSlot(k)),
+  );
+  const [storySaveSnapshot, setStorySaveSnapshot] = useState<GameSaveData | null>(() =>
+    readStorySave(),
+  );
+
+  const [saveData, setSaveData] = useState<GameSaveData>(() => createFreshSave(DEFAULT_SETTINGS));
+  const saveDataRef = useRef(saveData);
+  saveDataRef.current = saveData;
+
+  const [activeChapterCinematic, setActiveChapterCinematic] = useState<ChapterId>(1);
+  const queuedChapterRef = useRef<ChapterId | null>(null);
+
+  const [currentArea, setCurrentArea] = useState<AreaId>('village_centre');
+  const [stamina, setStamina] = useState(100);
+  const [flashlightOn, setFlashlightOn] = useState(false);
+  const [interactionPrompt, setInteractionPrompt] = useState<string | null>(null);
+  const [currentTarget, setCurrentTarget] = useState<InteractTarget | null>(null);
+  const [activePuzzleObj, setActivePuzzleObj] = useState<InteractiveObject | null>(null);
+  const [activeNPC, setActiveNPC] = useState<NPCData | null>(null);
+  const [notification, setNotification] = useState<string | null>(null);
+  const notifTimerRef = useRef<number>(0);
+
+  // Challenge Mode state
+  const [challengeRecords, setChallengeRecords] = useState<
+    Record<ChallengeId, ChallengeBestRecord>
+  >(() => loadChallengeRecords());
+  const [activeChallenge, setActiveChallenge] = useState<ChallengeDef | null>(null);
+  const [challengeElapsedSec, setChallengeElapsedSec] = useState<number>(0);
+  const [lastChallengeResult, setLastChallengeResult] = useState<{
+    challenge: ChallengeDef;
+    elapsedSec: number;
+    medal: MedalRank;
+    score: number;
+  } | null>(null);
+
+  const showNotice = useCallback((msg: string) => {
+    setNotification(msg);
+    clearTimeout(notifTimerRef.current);
+    notifTimerRef.current = window.setTimeout(() => {
+      setNotification(null);
+    }, 4500);
+  }, []);
+
+  const persistStorySave = useCallback((nextData: GameSaveData) => {
+    if (nextData.gameMode !== 'story') return;
+    try {
+      localStorage.setItem(STORY_SAVE_KEY, JSON.stringify(nextData));
+      setStorySaveSnapshot(nextData);
+    } catch {
+      // ignore storage quota errors
+    }
+  }, []);
+
+  const updateGameData = useCallback(
+    (updater: (prev: GameSaveData) => GameSaveData) => {
+      setSaveData((prev) => {
+        const next = { ...updater(prev), timestamp: Date.now() };
+        persistStorySave(next);
+        return next;
+      });
+    },
+    [persistStorySave],
+  );
+
+  // Sync world visual state into 3D engine
+  useEffect(() => {
+    if (engineRef.current) {
+      engineRef.current.setWorldState(
+        saveData.repairedObjectIds,
+        saveData.collectedIds,
+        saveData.waterSim.waterQualityPct,
+        saveData.timeOfDay,
+        saveData.weather,
+      );
+      engineRef.current.applyGraphicsSettings(saveData.settings);
+    }
+  }, [
+    saveData.repairedObjectIds,
+    saveData.collectedIds,
+    saveData.waterSim.waterQualityPct,
+    saveData.weather,
+    saveData.settings,
+  ]);
+
+  // Pause/unpause 3D engine based on active UI overlay
+  useEffect(() => {
+    if (engineRef.current) {
+      engineRef.current.setPaused(gameState !== 'playing');
+    }
+  }, [gameState]);
+
+  // Trigger queued Chapter transition cinematic smoothly when returning to playing
+  useEffect(() => {
+    if (gameState === 'playing' && queuedChapterRef.current) {
+      const nextCh = queuedChapterRef.current;
+      queuedChapterRef.current = null;
+      setActiveChapterCinematic(nextCh);
+      setGameState('cinematic_chapter');
+    }
+  }, [gameState]);
+
+  // Challenge Mode live stopwatch
+  useEffect(() => {
+    if (gameState !== 'challenge_play' || !activeChallenge) return;
+    const startMs = Date.now();
+    setChallengeElapsedSec(0);
+    const id = window.setInterval(() => {
+      setChallengeElapsedSec((Date.now() - startMs) / 1000);
+    }, 100);
+    return () => clearInterval(id);
+  }, [gameState, activeChallenge]);
+
+  const recordDiscovery = useCallback(
+    (discovery: Omit<StoryDiscovery, 'chapter'>, chapterOverride?: ChapterId) => {
+      updateGameData((prev) => {
+        if (prev.discoveries.some((d) => d.id === discovery.id)) return prev;
+        return {
+          ...prev,
+          discoveries: [
+            ...prev.discoveries,
+            { ...discovery, chapter: chapterOverride || prev.currentChapter },
+          ],
+        };
+      });
+    },
+    [updateGameData],
+  );
+
+  const completeObjectives = useCallback(
+    (objectiveIds: string[], extra?: (prev: GameSaveData) => Partial<GameSaveData>) => {
+      updateGameData((prev) => {
+        let addedPoints = 0;
+        const missions = prev.missions.map((m) => {
+          const updatedObjectives = m.objectives.map((o) =>
+            objectiveIds.includes(o.id) ? { ...o, completed: true } : o,
+          );
+          const updatedOptional = m.optionalObjectives?.map((o) => {
+            if (objectiveIds.includes(o.id) && !o.completed) {
+              addedPoints += 45;
+              return { ...o, completed: true };
+            }
+            return o;
+          });
+          const nowCompleted = updatedObjectives.every((o) => o.completed);
+          if (nowCompleted && !m.completed) {
+            addedPoints += m.rewardPoints;
+          }
+          return {
+            ...m,
+            objectives: updatedObjectives,
+            optionalObjectives: updatedOptional,
+            completed: m.completed || nowCompleted,
+          };
+        });
+
+        let nextMissionId = prev.currentMissionId;
+        while (nextMissionId < 7) {
+          const cur = missions.find((m) => m.id === nextMissionId);
+          if (cur && cur.completed) {
+            nextMissionId += 1;
+          } else {
+            break;
+          }
+        }
+
+        const nextChapter = computeChapterForMission(nextMissionId);
+        if (prev.gameMode === 'story' && nextChapter > prev.currentChapter) {
+          queuedChapterRef.current = nextChapter;
+        }
+
+        const extraPatch = extra ? extra(prev) : {};
+        const isCompleted = extraPatch.storyCompleted ?? prev.storyCompleted;
+        const nextUnlocked = Array.from(
+          new Set([
+            ...prev.unlockedAreas,
+            ...computeUnlockedAreas(nextMissionId, isCompleted),
+          ]),
+        );
+
+        return {
+          ...prev,
+          missions,
+          currentMissionId: nextMissionId,
+          currentChapter: nextChapter,
+          unlockedAreas: nextUnlocked,
+          restorationPoints: prev.restorationPoints + addedPoints,
+          ...extraPatch,
+        };
+      });
+    },
+    [updateGameData],
+  );
+
+  const unlockAchievement = useCallback(
+    (achId: string) => {
+      updateGameData((prev) => {
+        const target = prev.achievements.find((a) => a.id === achId);
+        if (!target || target.unlocked) return prev;
+        showNotice(`Achievement Unlocked: ${target.icon} ${target.title}`);
+        return {
+          ...prev,
+          achievements: prev.achievements.map((a) =>
+            a.id === achId ? { ...a, unlocked: true } : a,
+          ),
+        };
+      });
+    },
+    [updateGameData, showNotice],
+  );
+
+  // Handle NPC / Interactive Object trigger
+  const handleInteraction = useCallback(
+    (target: InteractTarget) => {
+      soundManager.playClick();
+      if (target.kind === 'npc') {
+        const npc = target.npc;
+        setActiveNPC(npc);
+        setGameState('dialogue');
+        if (npc.objectiveOnTalk) {
+          completeObjectives([npc.objectiveOnTalk], (prev) => ({
+            talkedNpcIds: Array.from(new Set([...prev.talkedNpcIds, npc.id])),
+          }));
+        }
+        return;
+      }
+
+      const obj = target.obj;
+      const cur = saveDataRef.current;
+
+      if (obj.type === 'bench') {
+        engineRef.current?.advanceTime(6);
+        updateGameData((prev) => ({ ...prev, timeOfDay: (prev.timeOfDay + 6) % 24 }));
+        showNotice('Tobi rested at the village bench (+6 hours).');
+        return;
+      }
+
+      if (obj.type === 'noticeboard' && obj.noteContent) {
+        completeObjectives(['sq1_1']);
+        showNotice(obj.noteContent.text);
+        return;
+      }
+
+      if (obj.type === 'sample_point') {
+        soundManager.playPickup();
+        updateGameData((prev) => {
+          const hasSample = prev.inventory.some((i) => i.id === 'river_sample');
+          const nextInv = hasSample
+            ? prev.inventory.map((i) =>
+                i.id === 'river_sample' ? { ...i, count: i.count + 1 } : i,
+              )
+            : [
+                ...prev.inventory,
+                {
+                  id: 'river_sample',
+                  name: 'Riverbank Water Sample',
+                  category: 'sample',
+                  description:
+                    'Collected river water vial. Open Inventory and use the Water Testing Kit to analyze.',
+                  count: 1,
+                  icon: '💧',
+                } as InventoryItem,
+              ];
+          return {
+            ...prev,
+            inventory: nextInv,
+            waterSim: {
+              ...prev.waterSim,
+              samplesCollected: prev.waterSim.samplesCollected + 1,
+            },
+          };
+        });
+        completeObjectives(['m4_1']);
+        showNotice('Collected River Water Sample! Use your Water Testing Kit in Inventory (Tab).');
+        return;
+      }
+
+      if (obj.type === 'notebook' && obj.noteContent) {
+        if (cur.collectedIds.includes(obj.id)) return;
+        soundManager.playPickup();
+        const noteId = obj.noteContent.id;
+        updateGameData((prev) => {
+          const nextCollected = [...prev.collectedIds, obj.id];
+          const nextInv: InventoryItem[] = [
+            ...prev.inventory,
+            {
+              id: noteId,
+              name: obj.noteContent!.title,
+              category: 'note',
+              description: 'Recovered page from Grandfather’s engineering notebook.',
+              count: 1,
+              icon: '📖',
+              usable: true,
+              fullText: obj.noteContent!.text,
+            },
+          ];
+          const foundAllNotes =
+            nextCollected.includes('note_river') && nextCollected.includes('note_forest');
+          return {
+            ...prev,
+            collectedIds: nextCollected,
+            collectiblesFoundCount: prev.collectiblesFoundCount + 1,
+            restorationPoints: prev.restorationPoints + 60,
+            inventory: nextInv,
+            missions: prev.missions.map((m) =>
+              m.id === 101 && foundAllNotes
+                ? {
+                    ...m,
+                    objectives: m.objectives.map((o) =>
+                      o.id === 'sq1_2' ? { ...o, completed: true } : o,
+                    ),
+                  }
+                : m,
+            ),
+          };
+        });
+        if (obj.id === 'note_river') {
+          completeObjectives(['opt_2']);
+          recordDiscovery({
+            id: 'disc_river_notes',
+            title: "Grandfather's Pump & Filtration Notes",
+            detail:
+              'Recovered Page 2 detailing safe treatment pump pressure (70-80 PSI) and the four-stage purification order.',
+          }, 1);
+        }
+        if (obj.id === 'note_forest') {
+          completeObjectives(['m5_2']);
+          recordDiscovery({
+            id: 'disc_forest_notes',
+            title: 'Hidden Underground Bypass Notes',
+            detail:
+              'Found Page 3 along the Forest Trail explaining the forgotten underground valve alignment and Hilltop Reservoir gravity balance.',
+          }, 2);
+        }
+        if (
+          cur.collectedIds.includes('note_river') ||
+          cur.collectedIds.includes('note_forest')
+        ) {
+          unlockAchievement('explorer');
+        }
+        showNotice(`Collected ${obj.noteContent.title}! Read it in Inventory.`);
+        return;
+      }
+
+      if (obj.type === 'crate') {
+        if (cur.collectedIds.includes(obj.id)) {
+          showNotice('Maintenance Supply Crate is already empty.');
+          return;
+        }
+        soundManager.playPickup();
+        updateGameData((prev) => ({
+          ...prev,
+          collectedIds: [...prev.collectedIds, obj.id],
+          collectiblesFoundCount: prev.collectiblesFoundCount + 1,
+          inventory: [
+            ...prev.inventory,
+            {
+              id: 'filter_cartridge',
+              name: 'Spare Filter Cartridge',
+              category: 'part',
+              description: 'High-capacity activated carbon & sand replacement cartridge.',
+              count: 2,
+              icon: '🧱',
+            },
+          ],
+        }));
+        completeObjectives(['sq2_2']);
+        showNotice('Found 2x Spare Filter Cartridges in the Supply Crate!');
+        return;
+      }
+
+      // Special finale activation when returning to Village Tap in Mission 7 (Story Mode)
+      if (
+        cur.gameMode === 'story' &&
+        obj.id === 'tap_village' &&
+        cur.repairedObjectIds.includes('tap_village') &&
+        cur.repairedObjectIds.includes('reservoir_main') &&
+        !cur.storyCompleted
+      ) {
+        soundManager.playSuccess();
+        soundManager.playWaterFlow();
+
+        const projectedSave: GameSaveData = {
+          ...cur,
+          storyCompleted: true,
+          waterSim: {
+            ...cur.waterSim,
+            communitySupplyPct: Math.max(cur.waterSim.communitySupplyPct, 75),
+            waterQualityPct: Math.max(cur.waterSim.waterQualityPct, 65),
+            reservoirStoredLiters: 8800,
+            leakLossPerMin: 0,
+            flowRestoredPerMin: 420,
+          },
+        };
+        const earnedEnding = evaluateEnding(projectedSave);
+
+        completeObjectives(['m7_2'], (prev) => ({
+          storyCompleted: true,
+          endingId: earnedEnding,
+          unlockedAreas: [...ALL_AREAS],
+          waterSim: {
+            ...prev.waterSim,
+            communitySupplyPct:
+              earnedEnding === 'A' ? 100 : Math.max(prev.waterSim.communitySupplyPct, 82),
+            waterQualityPct:
+              earnedEnding === 'A' ? 100 : Math.max(prev.waterSim.waterQualityPct, 76),
+            reservoirStoredLiters: 8800,
+            leakLossPerMin: 0,
+            flowRestoredPerMin: 420,
+          },
+        }));
+        unlockAchievement('village_hero');
+        if (earnedEnding === 'A') {
+          unlockAchievement('every_drop');
+        }
+        setGameState('cinematic_ending');
+        return;
+      }
+
+      if (cur.repairedObjectIds.includes(obj.id)) {
+        showNotice(`${obj.name} is operating normally at optimal pressure.`);
+        return;
+      }
+
+      // Open repair/calibration puzzle
+      setActivePuzzleObj(obj);
+      setGameState('puzzle');
+    },
+    [completeObjectives, recordDiscovery, showNotice, unlockAchievement, updateGameData],
+  );
+
+  // Mount / Destroy Three.js GameEngine only when entering/exiting active session
+  useEffect(() => {
+    if (sessionActive && containerRef.current && !engineRef.current) {
+      const sd = saveDataRef.current;
+      engineRef.current = new GameEngine(containerRef.current, sd.playerPos, sd.settings, {
+        onInteract: handleInteraction,
+        onStateTick: (tick) => {
+          setCurrentArea(tick.area);
+          setStamina(tick.stamina);
+          setInteractionPrompt(tick.prompt);
+          setCurrentTarget(tick.target);
+
+          const cur = saveDataRef.current;
+          if (cur.gameMode === 'story') {
+            const areaObjMap: Partial<Record<AreaId, string[]>> = {
+              village_centre: cur.currentMissionId >= 7 ? ['m1_1', 'm7_1'] : ['m1_1'],
+              riverbank: ['m2_1'],
+              water_station: ['m3_1'],
+              forest_trail: ['m5_1'],
+              hilltop_reservoir: ['m6_1'],
+            };
+            const toMark = (areaObjMap[tick.area] || []).filter((oid) =>
+              cur.missions.some((m) => m.objectives.some((o) => o.id === oid && !o.completed)),
+            );
+            if (toMark.length > 0) {
+              completeObjectives(toMark);
+            }
+            if (tick.area === 'hilltop_reservoir') {
+              recordDiscovery(
+                {
+                  id: 'disc_hilltop_console',
+                  title: 'Hilltop Reservoir Control Console',
+                  detail:
+                    'Located the main elevated reservoir overlooking Aqualand—its three distribution gates hold the key to village-wide water pressure.',
+                },
+                3,
+              );
+            }
+          }
+
+          saveDataRef.current.playerPos = tick.pos;
+          saveDataRef.current.timeOfDay = tick.timeOfDay;
+        },
+      });
+      engineRef.current.setWorldState(
+        sd.repairedObjectIds,
+        sd.collectedIds,
+        sd.waterSim.waterQualityPct,
+        sd.timeOfDay,
+        sd.weather,
+      );
+      engineRef.current.setPaused(gameState !== 'playing');
+    }
+
+    if (!sessionActive && engineRef.current) {
+      engineRef.current.destroy();
+      engineRef.current = null;
+    }
+  }, [sessionActive, gameState, handleInteraction, completeObjectives, recordDiscovery]);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      engineRef.current?.destroy();
+      engineRef.current = null;
+      soundManager.stopAmbienceMusic();
+    };
+  }, []);
+
+  // Global hotkeys (Inventory, Journal, Map, Pause)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const kb = saveDataRef.current.settings.keyBindings;
+      if (e.code === 'Escape') {
+        if (gameState === 'playing') {
+          setGameState('paused');
+        } else if (
+          ['inventory', 'journal', 'map', 'paused', 'settings', 'saveload'].includes(gameState)
+        ) {
+          setGameState(
+            gameState === 'settings' || gameState === 'saveload'
+              ? returnStateAfterSubmenu
+              : 'playing',
+          );
+        }
+        return;
+      }
+      if (gameState === 'playing') {
+        if (e.code === kb.inventory) {
+          e.preventDefault();
+          setGameState('inventory');
+        } else if (e.code === kb.journal) {
+          setGameState('journal');
+        } else if (e.code === kb.map) {
+          setGameState('map');
+        }
+      } else if (
+        (gameState === 'inventory' && e.code === kb.inventory) ||
+        (gameState === 'journal' && e.code === kb.journal) ||
+        (gameState === 'map' && e.code === kb.map)
+      ) {
+        e.preventDefault();
+        setGameState('playing');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [gameState, returnStateAfterSubmenu]);
+
+  const handlePuzzleSuccess = () => {
+    if (!activePuzzleObj) return;
+    const id = activePuzzleObj.id;
+
+    const objectiveByObject: Record<string, string> = {
+      tap_village: 'm1_3',
+      pipe_river: 'm2_3',
+      pump_station: 'm3_3',
+      filter_station: 'm4_3',
+      valve_forest: 'm5_3',
+      reservoir_main: 'm6_2',
+    };
+
+    const objToComplete = objectiveByObject[id];
+    completeObjectives(objToComplete ? [objToComplete] : [], (prev) => {
+      const nextRepaired = Array.from(new Set([...prev.repairedObjectIds, id]));
+      const nextPuzzles = prev.puzzlesSolvedCount + 1;
+      const isPipe = activePuzzleObj.type === 'pipe' || activePuzzleObj.type === 'tap';
+      const supplyGain = id === 'reservoir_main' ? 16 : 11;
+      const qualityGain = id === 'filter_station' ? 30 : 7;
+      const leakDrop = id === 'pipe_river' ? 95 : id === 'tap_village' ? 35 : 15;
+
+      return {
+        repairedObjectIds: nextRepaired,
+        pipesRepairedCount: prev.pipesRepairedCount + (isPipe ? 1 : 0),
+        puzzlesSolvedCount: nextPuzzles,
+        restorationPoints: prev.restorationPoints + 160,
+        waterSim: {
+          ...prev.waterSim,
+          communitySupplyPct: Math.min(95, prev.waterSim.communitySupplyPct + supplyGain),
+          waterQualityPct: Math.min(95, prev.waterSim.waterQualityPct + qualityGain),
+          reservoirStoredLiters: Math.min(9200, prev.waterSim.reservoirStoredLiters + 1100),
+          leakLossPerMin: Math.max(0, prev.waterSim.leakLossPerMin - leakDrop),
+          flowRestoredPerMin: prev.waterSim.flowRestoredPerMin + 60,
+        },
+      };
+    });
+
+    if (id === 'tap_village') {
+      recordDiscovery(
+        {
+          id: 'disc_tap',
+          title: 'Broken Public Tap Root Cause',
+          detail:
+            'The Village Square tap seals were intact at the surface, confirming low system pressure stems from upstream riverbank damage.',
+        },
+        1,
+      );
+    }
+    if (id === 'pipe_river') {
+      recordDiscovery(
+        {
+          id: 'disc_forgotten_network',
+          title: 'The Forgotten Water Network',
+          detail:
+            'Sealing the burst riverbank feeder revealed pressure markings linking back to an old underground network beneath the Treatment Station and Forest Trail.',
+        },
+        1,
+      );
+    }
+    if (id === 'filter_station') {
+      recordDiscovery(
+        {
+          id: 'disc_reservoir_condition',
+          title: 'Final Reservoir Condition',
+          detail:
+            'Clean water telemetry reveals the Hilltop Reservoir tanks are critically imbalanced and require manual gate redistribution.',
+        },
+        2,
+      );
+    }
+
+    unlockAchievement('first_repair');
+    if (id === 'pipe_river') unlockAchievement('water_guardian');
+    if (id === 'filter_station') unlockAchievement('clean_water');
+    if (saveDataRef.current.repairedObjectIds.length + 1 >= 6) {
+      unlockAchievement('puzzle_master');
+    }
+
+    showNotice(`${activePuzzleObj.name} repaired! Aqualand water flow improved.`);
+    setActivePuzzleObj(null);
+    setGameState('playing');
+  };
+
+  const handleUseTool = (toolId: string) => {
+    if (toolId === 'flashlight') {
+      const next = engineRef.current?.toggleFlashlight() ?? !flashlightOn;
+      setFlashlightOn(next);
+      return;
+    }
+    if (toolId === 'inspection_scanner') {
+      engineRef.current?.triggerScanPulse();
+      const remaining = 6 - saveData.repairedObjectIds.length;
+      showNotice(
+        remaining > 0
+          ? `Acoustic Scan: ${remaining} infrastructure stations still need repair.`
+          : 'Acoustic Scan: All infrastructure stations sealed—return to the Village Tap!',
+      );
+      return;
+    }
+    if (toolId === 'pressure_gauge') {
+      soundManager.playValveTurn();
+      showNotice(
+        `Pressure Gauge: Supply ${Math.round(saveData.waterSim.communitySupplyPct)}% | Leak Loss ${saveData.waterSim.leakLossPerMin} L/min`,
+      );
+      return;
+    }
+    if (toolId === 'water_test_kit') {
+      const hasSample = saveData.inventory.some((i) => i.id === 'river_sample');
+      if (hasSample) {
+        soundManager.playSuccess();
+        completeObjectives(['m4_2'], (prev) => ({
+          inventory: prev.inventory.filter((i) => i.id !== 'river_sample'),
+          waterSim: {
+            ...prev.waterSim,
+            samplesTestedClean: prev.waterSim.samplesTestedClean + 1,
+          },
+        }));
+        showNotice(
+          'Water Test Complete: Sediment & turbidity detected! Restore the Filtration Tank at the Treatment Station.',
+        );
+      } else {
+        showNotice(
+          `Water Test Kit: Current network quality ${Math.round(saveData.waterSim.waterQualityPct)}%. Collect a Riverbank sample to test raw inflow.`,
+        );
+      }
+      return;
+    }
+    if (toolId === 'wrench') {
+      showNotice('Adjustable Wrench equipped—approach a damaged pipe or valve and press E.');
+    }
+  };
+
+  const handleDialogueChoice = (choice: DialogueChoice) => {
+    if (choice.completeObjectiveId) {
+      completeObjectives([choice.completeObjectiveId]);
+    }
+
+    if (choice.recordChoice) {
+      const rc = choice.recordChoice;
+      updateGameData((prev) => {
+        if (prev.playerChoices.some((c) => c.choiceId === rc.choiceId)) return prev;
+        return {
+          ...prev,
+          restorationPoints: prev.restorationPoints + rc.scoreDelta,
+          waterSim: {
+            ...prev.waterSim,
+            communitySupplyPct: Math.min(
+              100,
+              Math.max(0, prev.waterSim.communitySupplyPct + rc.supplyDelta),
+            ),
+            waterQualityPct: Math.min(
+              100,
+              Math.max(0, prev.waterSim.waterQualityPct + rc.qualityDelta),
+            ),
+          },
+          playerChoices: [...prev.playerChoices, { ...rc, chapter: prev.currentChapter }],
+        };
+      });
+      showNotice(`Decision Recorded: ${rc.selectedOption} (${rc.impactSummary})`);
+    }
+
+    if (choice.grantItemId === 'pipe_connector') {
+      soundManager.playPickup();
+      updateGameData((prev) => {
+        const exists = prev.inventory.some((i) => i.id === 'pipe_connector');
+        return {
+          ...prev,
+          inventory: exists
+            ? prev.inventory.map((i) =>
+                i.id === 'pipe_connector' ? { ...i, count: i.count + 2 } : i,
+              )
+            : [
+                ...prev.inventory,
+                {
+                  id: 'pipe_connector',
+                  name: 'Brass Pipe Connector',
+                  category: 'part',
+                  description: 'Reinforced brass union donated by Mama Ngozi.',
+                  count: 2,
+                  icon: '🔩',
+                },
+              ],
+        };
+      });
+    }
+  };
+
+  const handleContinueStory = () => {
+    const loaded = readStorySave();
+    if (!loaded) return;
+    if (engineRef.current) {
+      engineRef.current.destroy();
+      engineRef.current = null;
+    }
+    const nextData: GameSaveData = { ...loaded, gameMode: 'story' };
+    setSaveData(nextData);
+    soundManager.setVolumes(
+      nextData.settings.masterVolume,
+      nextData.settings.musicVolume,
+      nextData.settings.sfxVolume,
+    );
+    soundManager.startAmbienceMusic('explore');
+    setSessionActive(true);
+    setGameState('playing');
+  };
+
+  const handleNewStory = () => {
+    if (engineRef.current) {
+      engineRef.current.destroy();
+      engineRef.current = null;
+    }
+    queuedChapterRef.current = null;
+    const fresh = createFreshSave(saveData.settings, 'story');
+    setSaveData(fresh);
+    persistStorySave(fresh);
+    soundManager.setVolumes(
+      fresh.settings.masterVolume,
+      fresh.settings.musicVolume,
+      fresh.settings.sfxVolume,
+    );
+    soundManager.startAmbienceMusic('explore');
+    setSessionActive(true);
+    setGameState('cinematic_intro');
+  };
+
+  const handleStartFreeExploration = () => {
+    if (engineRef.current) {
+      engineRef.current.destroy();
+      engineRef.current = null;
+    }
+    queuedChapterRef.current = null;
+    const storyBase = readStorySave();
+    const freeBase = storyBase
+      ? {
+          ...storyBase,
+          gameMode: 'free_exploration' as GameMode,
+          playerPos: [0, 0, 5] as [number, number, number],
+          unlockedAreas: Array.from(
+            new Set(['village_centre', ...storyBase.unlockedAreas]),
+          ) as AreaId[],
+        }
+      : createFreshSave(saveData.settings, 'free_exploration');
+
+    setSaveData(freeBase);
+    soundManager.setVolumes(
+      freeBase.settings.masterVolume,
+      freeBase.settings.musicVolume,
+      freeBase.settings.sfxVolume,
+    );
+    soundManager.startAmbienceMusic('explore');
+    setSessionActive(true);
+    setGameState('playing');
+    showNotice(
+      `Free Exploration: ${freeBase.unlockedAreas.length}/5 Aqualand regions unlocked.`,
+    );
+  };
+
+  const handleSaveSlot = (slotIdx: number) => {
+    const snapshot: GameSaveData = {
+      ...saveDataRef.current,
+      slotId: slotIdx,
+      timestamp: Date.now(),
+    };
+    localStorage.setItem(SLOT_KEYS[slotIdx], JSON.stringify(snapshot));
+    setSlots(SLOT_KEYS.map((k) => readSlot(k)));
+  };
+
+  const handleLoadSlot = (slotIdx: number) => {
+    const loaded = readSlot(SLOT_KEYS[slotIdx]);
+    if (!loaded) return;
+    if (engineRef.current) {
+      engineRef.current.destroy();
+      engineRef.current = null;
+    }
+    setSaveData(loaded);
+    if (loaded.gameMode === 'story') {
+      persistStorySave(loaded);
+    }
+    soundManager.setVolumes(
+      loaded.settings.masterVolume,
+      loaded.settings.musicVolume,
+      loaded.settings.sfxVolume,
+    );
+    soundManager.startAmbienceMusic('explore');
+    setSessionActive(true);
+    setGameState('playing');
+    showNotice(`Loaded Save Slot ${slotIdx + 1}.`);
+  };
+
+  const handleDeleteSlot = (slotIdx: number) => {
+    localStorage.removeItem(SLOT_KEYS[slotIdx]);
+    setSlots(SLOT_KEYS.map((k) => readSlot(k)));
+  };
+
+  const currentMission = saveData.missions.find((m) => m.id === saveData.currentMissionId);
+  const storySummaryText = storySaveSnapshot
+    ? storySaveSnapshot.storyCompleted
+      ? `Campaign Complete • ${storySaveSnapshot.restorationPoints} pts`
+      : `Chapter ${storySaveSnapshot.currentChapter} • Mission ${storySaveSnapshot.currentMissionId}`
+    : undefined;
+  const freeUnlockedCount = storySaveSnapshot ? storySaveSnapshot.unlockedAreas.length : 1;
+
+  return (
+    <div className="relative w-screen h-screen overflow-hidden bg-slate-950 font-sans select-none">
+      {/* Three.js Canvas Mount */}
+      <div ref={containerRef} className="absolute inset-0" />
+
+      {/* Main Menu */}
+      {gameState === 'menu' && (
+        <MainMenu
+          hasStorySave={!!storySaveSnapshot}
+          storySummaryText={storySummaryText}
+          unlockedAreasCount={freeUnlockedCount}
+          onContinueStory={handleContinueStory}
+          onNewStory={handleNewStory}
+          onStartFreeExploration={handleStartFreeExploration}
+          onOpenChallenges={() => {
+            setChallengeRecords(loadChallengeRecords());
+            setLastChallengeResult(null);
+            setGameState('challenge_hub');
+          }}
+          onOpenLoadGame={() => {
+            setSaveLoadMode('load');
+            setReturnStateAfterSubmenu('menu');
+            setSlots(SLOT_KEYS.map((k) => readSlot(k)));
+            setGameState('saveload');
+          }}
+          onOpenSettings={() => {
+            setReturnStateAfterSubmenu('menu');
+            setGameState('settings');
+          }}
+          onOpenAchievements={() => {
+            setReturnStateAfterSubmenu('menu');
+            setGameState('achievements');
+          }}
+          onOpenCredits={() => setGameState('credits')}
+          onExitGame={() => {
+            soundManager.stopAmbienceMusic();
+            setSessionActive(false);
+            setGameState('exit_screen');
+          }}
+        />
+      )}
+
+      {/* Challenge Mode Hub & Result Screen */}
+      {gameState === 'challenge_hub' && (
+        <ChallengeModeModal
+          records={challengeRecords}
+          lastResult={lastChallengeResult}
+          onStartChallenge={(ch) => {
+            setActiveChallenge(ch);
+            setLastChallengeResult(null);
+            setGameState('challenge_play');
+          }}
+          onClearResult={() => setLastChallengeResult(null)}
+          onClose={() => {
+            soundManager.stopAmbienceMusic();
+            setGameState('menu');
+          }}
+        />
+      )}
+
+      {/* Challenge Mode Timed Puzzle Runner */}
+      {gameState === 'challenge_play' && activeChallenge && (
+        <PuzzleModal
+          object={{
+            id: activeChallenge.id,
+            name: activeChallenge.title,
+            type: activeChallenge.puzzleType === 'pipe_connect' ? 'pipe' : 'valve',
+            area: 'village_centre',
+            position: [0, 0, 0],
+            status: 'damaged',
+            prompt: '',
+            puzzleType: activeChallenge.puzzleType,
+          }}
+          challengeInfo={{
+            title: activeChallenge.title,
+            elapsedSec: challengeElapsedSec,
+            goldTimeSec: activeChallenge.goldTimeSec,
+            silverTimeSec: activeChallenge.silverTimeSec,
+          }}
+          onSuccess={() => {
+            const finalSec = Number(challengeElapsedSec.toFixed(1));
+            const res = saveChallengeResult(activeChallenge, finalSec);
+            setChallengeRecords(res.records);
+            setLastChallengeResult({
+              challenge: activeChallenge,
+              elapsedSec: finalSec,
+              medal: res.medal,
+              score: res.score,
+            });
+            setActiveChallenge(null);
+            setGameState('challenge_hub');
+          }}
+          onClose={() => {
+            setActiveChallenge(null);
+            setGameState('challenge_hub');
+          }}
+        />
+      )}
+
+      {/* Opening, Chapter Transition, & Ending Cinematics */}
+      {(gameState === 'cinematic_intro' ||
+        gameState === 'cinematic_chapter' ||
+        gameState === 'cinematic_ending') && (
+        <CinematicOverlay
+          mode={
+            gameState === 'cinematic_intro'
+              ? 'intro'
+              : gameState === 'cinematic_chapter'
+              ? 'chapter'
+              : 'ending'
+          }
+          chapterId={activeChapterCinematic}
+          endingId={saveData.endingId || evaluateEnding(saveData)}
+          subtitlesEnabled={saveData.settings.subtitlesEnabled}
+          onFinish={() => {
+            if (gameState === 'cinematic_ending') {
+              setGameState('ending');
+            } else {
+              setGameState('playing');
+            }
+          }}
+        />
+      )}
+
+      {/* Active Gameplay HUD */}
+      {gameState === 'playing' && (
+        <HUD
+          gameMode={saveData.gameMode}
+          currentChapter={saveData.currentChapter}
+          currentMission={currentMission}
+          waterSim={saveData.waterSim}
+          currentArea={currentArea}
+          timeOfDay={saveData.timeOfDay}
+          weather={saveData.weather}
+          stamina={stamina}
+          flashlightOn={flashlightOn}
+          notification={notification}
+          interactionPrompt={interactionPrompt}
+          onToggleFlashlight={() => handleUseTool('flashlight')}
+          onUseTool={(tool) => handleUseTool(tool)}
+          onCycleWeather={() => {
+            const next =
+              WEATHER_CYCLE[(WEATHER_CYCLE.indexOf(saveData.weather) + 1) % WEATHER_CYCLE.length];
+            updateGameData((prev) => ({ ...prev, weather: next }));
+          }}
+          onOpenInventory={() => setGameState('inventory')}
+          onOpenJournal={() => setGameState('journal')}
+          onOpenMap={() => setGameState('map')}
+          onOpenSettings={() => {
+            setReturnStateAfterSubmenu('playing');
+            setGameState('settings');
+          }}
+          onOpenPause={() => setGameState('paused')}
+          onInteractClick={() => {
+            if (currentTarget) handleInteraction(currentTarget);
+          }}
+        />
+      )}
+
+      {/* Inventory Modal */}
+      {gameState === 'inventory' && (
+        <InventoryModal
+          inventory={saveData.inventory}
+          onUseItem={(item) => {
+            setGameState('playing');
+            handleUseTool(item.id);
+          }}
+          onClose={() => setGameState('playing')}
+        />
+      )}
+
+      {/* Story & Mission Journal Modal */}
+      {gameState === 'journal' && (
+        <JournalModal
+          gameMode={saveData.gameMode}
+          currentChapter={saveData.currentChapter}
+          missions={saveData.missions}
+          currentMissionId={saveData.currentMissionId}
+          discoveries={saveData.discoveries}
+          playerChoices={saveData.playerChoices}
+          onClose={() => setGameState('playing')}
+        />
+      )}
+
+      {/* Map Modal */}
+      {gameState === 'map' && (
+        <MapModal
+          currentArea={currentArea}
+          playerPos={saveData.playerPos}
+          unlockedAreas={saveData.unlockedAreas}
+          gameMode={saveData.gameMode}
+          onFastTravel={(x, z, areaName) => {
+            engineRef.current?.teleportTo(x, z);
+            setGameState('playing');
+            showNotice(`Traveled to ${areaName}.`);
+          }}
+          onClose={() => setGameState('playing')}
+        />
+      )}
+
+      {/* Puzzle Modal (Story / Free Exploration) */}
+      {gameState === 'puzzle' && activePuzzleObj && (
+        <PuzzleModal
+          object={activePuzzleObj}
+          onSuccess={handlePuzzleSuccess}
+          onClose={() => {
+            setActivePuzzleObj(null);
+            setGameState('playing');
+          }}
+        />
+      )}
+
+      {/* NPC Dialogue */}
+      {gameState === 'dialogue' && activeNPC && (
+        <DialogueBox
+          npc={activeNPC}
+          textSize={saveData.settings.dialogueTextSize}
+          onChoiceAction={handleDialogueChoice}
+          onComplete={() => {
+            setActiveNPC(null);
+            setGameState('playing');
+          }}
+        />
+      )}
+
+      {/* Pause Menu */}
+      {gameState === 'paused' && (
+        <div className="absolute inset-0 bg-slate-950/90 flex items-center justify-center z-50 p-4">
+          <div className="bg-slate-900 border border-slate-700 w-full max-w-md rounded-2xl p-6 shadow-2xl flex flex-col items-center space-y-3">
+            <h2 className="text-2xl font-bold text-white mb-1">Game Paused</h2>
+
+            <button
+              onClick={() => {
+                soundManager.playClick();
+                setGameState('playing');
+              }}
+              className="w-full flex items-center justify-center space-x-2 bg-teal-600 hover:bg-teal-500 text-white font-semibold py-3 rounded-xl"
+            >
+              <Play className="w-4 h-4 fill-current" />
+              <span>Resume</span>
+            </button>
+
+            <button
+              onClick={() => {
+                soundManager.playClick();
+                setSaveLoadMode('save');
+                setReturnStateAfterSubmenu('paused');
+                setSlots(SLOT_KEYS.map((k) => readSlot(k)));
+                setGameState('saveload');
+              }}
+              className="w-full flex items-center justify-center space-x-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold py-2.5 rounded-xl"
+            >
+              <Save className="w-4 h-4 text-teal-400" />
+              <span>Save Game</span>
+            </button>
+
+            <button
+              onClick={() => {
+                soundManager.playClick();
+                setSaveLoadMode('load');
+                setReturnStateAfterSubmenu('paused');
+                setSlots(SLOT_KEYS.map((k) => readSlot(k)));
+                setGameState('saveload');
+              }}
+              className="w-full flex items-center justify-center space-x-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold py-2.5 rounded-xl"
+            >
+              <FolderOpen className="w-4 h-4 text-cyan-400" />
+              <span>Load Game</span>
+            </button>
+
+            <button
+              onClick={() => {
+                soundManager.playClick();
+                setReturnStateAfterSubmenu('paused');
+                setGameState('achievements');
+              }}
+              className="w-full flex items-center justify-center space-x-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold py-2.5 rounded-xl"
+            >
+              <Award className="w-4 h-4 text-amber-400" />
+              <span>Achievements</span>
+            </button>
+
+            <button
+              onClick={() => {
+                soundManager.playClick();
+                setReturnStateAfterSubmenu('paused');
+                setGameState('settings');
+              }}
+              className="w-full flex items-center justify-center space-x-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold py-2.5 rounded-xl"
+            >
+              <SettingsIcon className="w-4 h-4 text-teal-400" />
+              <span>Settings</span>
+            </button>
+
+            <button
+              onClick={() => {
+                soundManager.playClick();
+                soundManager.stopAmbienceMusic();
+                setSessionActive(false);
+                setGameState('menu');
+              }}
+              className="w-full flex items-center justify-center space-x-2 bg-rose-900/40 hover:bg-rose-800/50 text-rose-200 border border-rose-500/40 font-semibold py-2.5 rounded-xl"
+            >
+              <Home className="w-4 h-4" />
+              <span>Main Menu</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Save/Load Modal */}
+      {gameState === 'saveload' && (
+        <SaveLoadModal
+          mode={saveLoadMode}
+          slots={slots}
+          onSaveSlot={handleSaveSlot}
+          onLoadSlot={handleLoadSlot}
+          onDeleteSlot={handleDeleteSlot}
+          onClose={() => setGameState(returnStateAfterSubmenu)}
+        />
+      )}
+
+      {/* Settings Modal */}
+      {gameState === 'settings' && (
+        <SettingsModal
+          settings={saveData.settings}
+          onUpdateSettings={(newSets) =>
+            updateGameData((prev) => ({ ...prev, settings: newSets }))
+          }
+          onClose={() => setGameState(returnStateAfterSubmenu)}
+        />
+      )}
+
+      {/* Achievements Modal */}
+      {gameState === 'achievements' && (
+        <AchievementsModal
+          achievements={saveData.achievements}
+          onClose={() => setGameState(returnStateAfterSubmenu)}
+        />
+      )}
+
+      {/* Credits Modal */}
+      {gameState === 'credits' && <CreditsModal onClose={() => setGameState('menu')} />}
+
+      {/* Ending Statistics Screen */}
+      {gameState === 'ending' && (
+        <EndingScreen
+          saveData={saveData}
+          onContinueExplore={() => {
+            updateGameData((prev) => ({
+              ...prev,
+              gameMode: 'free_exploration',
+              unlockedAreas: [...ALL_AREAS],
+            }));
+            setGameState('playing');
+            showNotice('Free Exploration unlocked—enjoy restored Aqualand!');
+          }}
+          onReturnMenu={() => {
+            soundManager.stopAmbienceMusic();
+            setSessionActive(false);
+            setGameState('menu');
+          }}
+        />
+      )}
+
+      {/* Exit Game Screen */}
+      {gameState === 'exit_screen' && (
+        <div className="absolute inset-0 bg-slate-950 flex flex-col items-center justify-center text-white z-50 p-6 text-center space-y-5 select-none">
+          <div className="bg-teal-900/50 p-4 rounded-full border border-teal-500/40">
+            <Droplet className="w-10 h-10 text-teal-300" />
+          </div>
+          <h2 className="text-3xl font-black text-teal-200">Thank You for Playing</h2>
+          <p className="text-slate-300 max-w-md text-sm leading-relaxed">
+            Your progress is safely saved locally. Remember: every drop matters, and every action
+            makes a difference.
+          </p>
+          <button
+            onClick={() => {
+              soundManager.playClick();
+              setGameState('menu');
+            }}
+            className="bg-teal-600 hover:bg-teal-500 text-white font-semibold px-6 py-2.5 rounded-xl text-sm"
+          >
+            Return to Main Menu
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

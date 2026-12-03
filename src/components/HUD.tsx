@@ -1,0 +1,408 @@
+/**
+ * HUD & Collapsible Bottom Dock Component (Zero Viewport Occlusion, No backdrop-blur)
+ */
+import React, { useState } from 'react';
+import {
+  Droplet,
+  Shield,
+  Flashlight,
+  Package,
+  BookOpen,
+  Map as MapIcon,
+  Settings,
+  Pause,
+  ChevronUp,
+  ChevronDown,
+  Target,
+  Sun,
+  Moon,
+  CloudRain,
+  Radar,
+  Gauge,
+  FlaskConical,
+  Compass,
+} from 'lucide-react';
+import {
+  Mission,
+  AreaId,
+  WeatherType,
+  WaterSimulationState,
+  GameMode,
+  ChapterId,
+} from '../types';
+import { soundManager } from '../audio/soundManager';
+
+interface HUDProps {
+  gameMode: GameMode;
+  currentChapter: ChapterId;
+  currentMission: Mission | undefined;
+  waterSim: WaterSimulationState;
+  currentArea: AreaId;
+  timeOfDay: number;
+  weather: WeatherType;
+  stamina: number;
+  flashlightOn: boolean;
+  notification: string | null;
+  interactionPrompt: string | null;
+  onToggleFlashlight: () => void;
+  onUseTool: (toolId: 'pressure_gauge' | 'water_test_kit' | 'inspection_scanner') => void;
+  onCycleWeather: () => void;
+  onOpenInventory: () => void;
+  onOpenJournal: () => void;
+  onOpenMap: () => void;
+  onOpenSettings: () => void;
+  onOpenPause: () => void;
+  onInteractClick: () => void;
+}
+
+export const HUD: React.FC<HUDProps> = ({
+  gameMode,
+  currentChapter,
+  currentMission,
+  waterSim,
+  currentArea,
+  timeOfDay,
+  weather,
+  stamina,
+  flashlightOn,
+  notification,
+  interactionPrompt,
+  onToggleFlashlight,
+  onUseTool,
+  onCycleWeather,
+  onOpenInventory,
+  onOpenJournal,
+  onOpenMap,
+  onOpenSettings,
+  onOpenPause,
+  onInteractClick,
+}) => {
+  const [dockCollapsed, setDockCollapsed] = useState(false);
+
+  const formatAreaName = (area: AreaId) => {
+    switch (area) {
+      case 'village_centre':
+        return 'Village Centre';
+      case 'riverbank':
+        return 'Riverbank';
+      case 'water_station':
+        return 'Water Treatment Station';
+      case 'forest_trail':
+        return 'Forest Trail';
+      case 'hilltop_reservoir':
+        return 'Hilltop Reservoir';
+    }
+  };
+
+  const formatTime = (h: number) => {
+    const hrs = Math.floor(h);
+    const mins = Math.floor((h - hrs) * 60);
+    const phase =
+      h >= 5.5 && h < 7.5
+        ? 'Sunrise'
+        : h >= 7.5 && h < 12
+        ? 'Morning'
+        : h >= 12 && h < 17
+        ? 'Afternoon'
+        : h >= 17 && h < 19.5
+        ? 'Sunset'
+        : 'Night';
+    return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')} (${phase})`;
+  };
+
+  const formatWeather = (w: WeatherType) => {
+    switch (w) {
+      case 'clear':
+        return 'Clear';
+      case 'cloudy':
+        return 'Cloudy';
+      case 'light_rain':
+        return 'Light Rain';
+      case 'heavy_rain':
+        return 'Heavy Rain';
+      case 'morning_mist':
+        return 'Morning Mist';
+    }
+  };
+
+  const isNight = timeOfDay < 5.5 || timeOfDay > 19.2;
+  const pendingOptional = currentMission?.optionalObjectives?.find((o) => !o.completed);
+
+  return (
+    <div className="absolute inset-0 pointer-events-none flex flex-col justify-between p-4 z-30 select-none">
+      {/* Top Bar */}
+      <div className="flex flex-wrap justify-between items-start gap-2 w-full">
+        {/* Top-Left: Mode/Chapter, Location, Time of Day, Weather */}
+        <div className="flex flex-wrap items-center gap-2 pointer-events-auto">
+          <div className="bg-emerald-950/90 border border-emerald-500/50 text-emerald-200 px-3 py-2 rounded-xl shadow-lg flex items-center space-x-1.5 text-xs font-bold">
+            {gameMode === 'free_exploration' ? (
+              <>
+                <Compass className="w-3.5 h-3.5 text-cyan-300" />
+                <span>Free Exploration</span>
+              </>
+            ) : (
+              <span>Chapter {currentChapter}</span>
+            )}
+          </div>
+
+          <div className="bg-slate-900/90 border border-teal-500/40 text-white px-3.5 py-2 rounded-xl shadow-lg flex items-center space-x-2">
+            <MapIcon className="w-4 h-4 text-teal-400" />
+            <span className="font-semibold text-xs sm:text-sm">{formatAreaName(currentArea)}</span>
+          </div>
+
+          <div className="bg-slate-900/90 border border-slate-700 text-slate-200 px-3 py-2 rounded-xl shadow-lg flex items-center space-x-2 text-xs">
+            {isNight ? (
+              <Moon className="w-4 h-4 text-indigo-300" />
+            ) : (
+              <Sun className="w-4 h-4 text-amber-300" />
+            )}
+            <span>{formatTime(timeOfDay)}</span>
+          </div>
+
+          <button
+            onClick={() => {
+              soundManager.playClick();
+              onCycleWeather();
+            }}
+            className="bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-200 px-3 py-2 rounded-xl shadow-lg flex items-center space-x-1.5 text-xs transition-colors"
+            title="Switch Weather"
+          >
+            <CloudRain className="w-4 h-4 text-cyan-300" />
+            <span>{formatWeather(weather)}</span>
+          </button>
+        </div>
+
+        {/* Top-Right: Water Simulation Readout & Pause */}
+        <div className="flex items-center space-x-2 pointer-events-auto">
+          <div className="bg-slate-900/90 border border-cyan-500/40 text-white px-3.5 py-1.5 rounded-xl shadow-lg flex items-center space-x-2">
+            <Droplet className="w-4 h-4 text-cyan-400" />
+            <div className="flex flex-col leading-tight">
+              <span className="text-[10px] text-slate-400 uppercase tracking-wider">Supply</span>
+              <span className="font-bold text-xs text-cyan-200">
+                {Math.round(waterSim.communitySupplyPct)}%
+              </span>
+            </div>
+          </div>
+
+          <div className="bg-slate-900/90 border border-emerald-500/40 text-white px-3.5 py-1.5 rounded-xl shadow-lg flex items-center space-x-2">
+            <Shield className="w-4 h-4 text-emerald-400" />
+            <div className="flex flex-col leading-tight">
+              <span className="text-[10px] text-slate-400 uppercase tracking-wider">Quality</span>
+              <span className="font-bold text-xs text-emerald-200">
+                {Math.round(waterSim.waterQualityPct)}%
+              </span>
+            </div>
+          </div>
+
+          <div className="hidden md:flex bg-slate-900/90 border border-slate-700 text-white px-3.5 py-1.5 rounded-xl shadow-lg flex-col leading-tight">
+            <span className="text-[10px] text-slate-400 uppercase tracking-wider">Leak Loss</span>
+            <span className="font-bold text-xs text-amber-300">{waterSim.leakLossPerMin} L/m</span>
+          </div>
+
+          <button
+            onClick={() => {
+              soundManager.playClick();
+              onOpenPause();
+            }}
+            className="bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-white p-2.5 rounded-xl shadow-lg transition-colors"
+            title="Pause Menu (Esc)"
+          >
+            <Pause className="w-4 h-4 text-slate-300" />
+          </button>
+        </div>
+      </div>
+
+      {/* Toast Notification & Interaction Prompt */}
+      <div className="flex flex-col items-center space-y-3 pointer-events-none">
+        {notification && (
+          <div className="bg-emerald-950/95 border border-emerald-400/60 text-emerald-100 px-5 py-2.5 rounded-xl shadow-xl text-sm font-medium text-center max-w-xl">
+            {notification}
+          </div>
+        )}
+
+        {interactionPrompt && (
+          <button
+            onClick={onInteractClick}
+            className="pointer-events-auto bg-teal-950/95 hover:bg-teal-900 border-2 border-teal-400/70 text-teal-100 px-5 py-2.5 rounded-xl shadow-2xl flex items-center space-x-2 transition-colors"
+          >
+            <Target className="w-4 h-4 text-teal-300" />
+            <span className="font-bold text-sm tracking-wide">{interactionPrompt}</span>
+          </button>
+        )}
+      </div>
+
+      {/* Unified Collapsible Bottom Control Dock */}
+      <div className="self-center flex flex-col items-center w-full max-w-4xl pointer-events-auto">
+        <button
+          onClick={() => {
+            soundManager.playClick();
+            setDockCollapsed(!dockCollapsed);
+          }}
+          className="bg-slate-900/90 hover:bg-slate-800 border border-b-0 border-slate-700 text-slate-300 px-4 py-1 rounded-t-xl text-xs font-medium flex items-center space-x-1 shadow-lg transition-colors"
+        >
+          <span>{dockCollapsed ? 'Show Controls' : 'Hide Controls'}</span>
+          {dockCollapsed ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+        </button>
+
+        {!dockCollapsed && (
+          <div className="bg-slate-900/95 border border-slate-700/90 w-full p-3.5 rounded-2xl shadow-2xl flex flex-col md:flex-row items-center justify-between gap-3">
+            {/* Active Mission / Exploration Status + Stamina */}
+            <div className="flex flex-col space-y-2 flex-1 w-full md:w-auto min-w-0">
+              {gameMode === 'free_exploration' ? (
+                <div className="flex items-start space-x-2.5 bg-slate-950/80 border border-slate-800 px-3 py-2 rounded-xl">
+                  <Compass className="w-4 h-4 text-cyan-400 mt-0.5 shrink-0" />
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-[10px] text-cyan-400 font-bold uppercase tracking-wider">
+                      Free Exploration
+                    </span>
+                    <span className="text-xs text-slate-300 truncate">
+                      Explore unlocked Aqualand areas, talk to villagers, collect notes &amp; test repairs freely.
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                currentMission && (
+                  <div className="flex items-start space-x-2.5 bg-slate-950/80 border border-slate-800 px-3 py-2 rounded-xl">
+                    <BookOpen className="w-4 h-4 text-teal-400 mt-0.5 shrink-0" />
+                    <div className="flex flex-col min-w-0">
+                      <div className="flex items-center space-x-2">
+                        <span className="text-[10px] text-teal-400 font-bold uppercase tracking-wider shrink-0">
+                          Mission {currentMission.id}
+                        </span>
+                        <span className="text-xs font-bold text-white truncate">
+                          {currentMission.title}
+                        </span>
+                      </div>
+                      <span className="text-xs text-slate-300 truncate">
+                        {currentMission.objectives.find((o) => !o.completed)?.text ||
+                          currentMission.description}
+                      </span>
+                      {pendingOptional && (
+                        <span className="text-[10px] text-amber-300 truncate">
+                          Optional: {pendingOptional.text}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )
+              )}
+
+              {/* Stamina Bar */}
+              <div className="flex items-center space-x-2 px-1">
+                <span className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold w-14">
+                  Stamina
+                </span>
+                <div className="flex-1 h-2 bg-slate-800 rounded-md overflow-hidden border border-slate-700">
+                  <div
+                    className="h-full bg-emerald-400 transition-all duration-100"
+                    style={{ width: `${Math.round(stamina)}%` }}
+                  />
+                </div>
+                <span className="text-[10px] font-mono text-slate-300 w-8 text-right">
+                  {Math.round(stamina)}%
+                </span>
+              </div>
+            </div>
+
+            {/* Active Tools & Menu Dock */}
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              <button
+                onClick={() => {
+                  soundManager.playClick();
+                  onUseTool('pressure_gauge');
+                }}
+                className="p-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 rounded-xl transition-colors"
+                title="Use Pressure Gauge"
+              >
+                <Gauge className="w-4 h-4" />
+              </button>
+
+              <button
+                onClick={() => {
+                  soundManager.playClick();
+                  onUseTool('water_test_kit');
+                }}
+                className="p-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-300 rounded-xl transition-colors"
+                title="Use Water Testing Kit"
+              >
+                <FlaskConical className="w-4 h-4" />
+              </button>
+
+              <button
+                onClick={() => {
+                  soundManager.playClick();
+                  onUseTool('inspection_scanner');
+                }}
+                className="p-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-teal-300 rounded-xl transition-colors"
+                title="Pulse Portable Inspection Device"
+              >
+                <Radar className="w-4 h-4" />
+              </button>
+
+              <div className="w-px h-6 bg-slate-700 mx-0.5" />
+
+              <button
+                onClick={() => {
+                  soundManager.playClick();
+                  onToggleFlashlight();
+                }}
+                className={`p-2.5 rounded-xl border transition-colors ${
+                  flashlightOn
+                    ? 'bg-amber-600/30 border-amber-400 text-amber-300'
+                    : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                }`}
+                title="Flashlight (F)"
+              >
+                <Flashlight className="w-4 h-4" />
+              </button>
+
+              <button
+                onClick={() => {
+                  soundManager.playClick();
+                  onOpenInventory();
+                }}
+                className="p-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-xl transition-colors"
+                title="Inventory (Tab)"
+              >
+                <Package className="w-4 h-4" />
+              </button>
+
+              <button
+                onClick={() => {
+                  soundManager.playClick();
+                  onOpenJournal();
+                }}
+                className="p-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-xl transition-colors"
+                title="Story Journal (J)"
+              >
+                <BookOpen className="w-4 h-4" />
+              </button>
+
+              <button
+                onClick={() => {
+                  soundManager.playClick();
+                  onOpenMap();
+                }}
+                className="p-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-xl transition-colors"
+                title="Map (M)"
+              >
+                <MapIcon className="w-4 h-4" />
+              </button>
+
+              <button
+                onClick={() => {
+                  soundManager.playClick();
+                  onOpenSettings();
+                }}
+                className="p-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-xl transition-colors"
+                title="Settings"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
