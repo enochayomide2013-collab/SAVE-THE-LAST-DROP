@@ -17,6 +17,7 @@ export const DEFAULT_KEY_BINDINGS: KeyBindings = {
   runToggle: 'KeyR',
   turboToggle: 'KeyT',
   flightToggle: 'KeyG',
+  missionTrailToggle: 'KeyV',
   jump: 'Space',
   crouch: 'ControlLeft',
   interact: 'KeyE',

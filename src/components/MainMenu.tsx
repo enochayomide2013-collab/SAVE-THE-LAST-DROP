@@ -225,8 +225,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
       <div className="mt-8 text-slate-400 text-xs tracking-wider text-center">
         WASD Move &bull; Drag Mouse Rotate Camera &bull; Shift / R Run &bull; T Flash Turbo (677
-        MPH) &bull; G Fly &bull; Space Jump/Up &bull; Ctrl Crouch/Down &bull; E Interact &bull; F
-        Flashlight
+        MPH) &bull; G Fly &bull; V Mission Trail &bull; Space Jump/Up &bull; Ctrl Crouch/Down &bull; E Interact
       </div>
     </div>
   );

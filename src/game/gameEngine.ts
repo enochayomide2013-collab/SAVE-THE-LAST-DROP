@@ -40,6 +40,9 @@ export interface EngineStateUpdate {
   turboActive: boolean;
   flightActive: boolean;
   speedMph: number;
+  missionTrailEnabled: boolean;
+  missionTargetLabel: string | null;
+  missionTargetDist: number;
   prompt: string | null;
   target: InteractTarget | null;
   timeOfDay: number;
@@ -124,6 +127,15 @@ export class GameEngine {
   private leakParticles: THREE.Points[] = [];
   private cleanWaterParticles: THREE.Points[] = [];
   private turboTrailPoints!: THREE.Points;
+  private streakLines!: THREE.LineSegments;
+  private afterimageMeshes: THREE.Mesh[] = [];
+  private posHistory: THREE.Vector3[] = [];
+  private missionTrailEnabled = true;
+  private missionTargetPos: THREE.Vector3 | null = null;
+  private missionTargetLabel: string | null = null;
+  private missionTrailNodes: THREE.Mesh[] = [];
+  private missionBeaconRing!: THREE.Mesh;
+  private missionBeaconPillar!: THREE.Mesh;
   private scanRing!: THREE.Mesh;
   private scanRingTimer = 0;
 
@@ -247,6 +259,86 @@ export class GameEngine {
     this.turboTrailPoints = new THREE.Points(trailGeo, trailMat);
     this.turboTrailPoints.visible = false;
     this.scene.add(this.turboTrailPoints);
+
+    // Directional 3D Light Streak Lines for 677 MPH Flash Turbo
+    const streakCount = 36;
+    const streakPositions = new Float32Array(streakCount * 6);
+    for (let i = 0; i < streakCount; i++) {
+      const ox = (Math.random() - 0.5) * 2.4;
+      const oy = 0.2 + Math.random() * 1.7;
+      const oz = (Math.random() - 0.5) * 2.4;
+      streakPositions[i * 6] = ox;
+      streakPositions[i * 6 + 1] = oy;
+      streakPositions[i * 6 + 2] = oz;
+      streakPositions[i * 6 + 3] = ox;
+      streakPositions[i * 6 + 4] = oy;
+      streakPositions[i * 6 + 5] = oz - 2.2;
+    }
+    const streakGeo = new THREE.BufferGeometry();
+    streakGeo.setAttribute('position', new THREE.BufferAttribute(streakPositions, 3));
+    const streakMat = new THREE.LineBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.88,
+    });
+    this.streakLines = new THREE.LineSegments(streakGeo, streakMat);
+    this.streakLines.visible = false;
+    this.scene.add(this.streakLines);
+
+    // Translucent Afterimage Ghost Trail for Flash Turbo motion blur
+    const ghostGeo = new THREE.CapsuleGeometry(0.28, 0.85, 4, 8);
+    for (let i = 0; i < 10; i++) {
+      const ghostMat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? 0xfacc15 : 0x38bdf8,
+        transparent: true,
+        opacity: Math.max(0.08, 0.55 - i * 0.048),
+        depthWrite: false,
+      });
+      const ghost = new THREE.Mesh(ghostGeo, ghostMat);
+      ghost.visible = false;
+      this.scene.add(ghost);
+      this.afterimageMeshes.push(ghost);
+    }
+
+    // 3D Guiding Mission Trail Nodes & Destination Beacon
+    const nodeGeo = new THREE.SphereGeometry(0.18, 10, 10);
+    for (let i = 0; i < 18; i++) {
+      const nodeMat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? 0x2dd4bf : 0x38bdf8,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+      });
+      const node = new THREE.Mesh(nodeGeo, nodeMat);
+      node.visible = false;
+      this.scene.add(node);
+      this.missionTrailNodes.push(node);
+    }
+
+    this.missionBeaconRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1.15, 0.08, 10, 32),
+      new THREE.MeshBasicMaterial({
+        color: 0x2dd4bf,
+        transparent: true,
+        opacity: 0.9,
+      }),
+    );
+    this.missionBeaconRing.rotation.x = Math.PI / 2;
+    this.missionBeaconRing.visible = false;
+    this.scene.add(this.missionBeaconRing);
+
+    this.missionBeaconPillar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.22, 0.45, 22, 16, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0x2dd4bf,
+        transparent: true,
+        opacity: 0.22,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    this.missionBeaconPillar.visible = false;
+    this.scene.add(this.missionBeaconPillar);
 
     // Pre-warm shaders when hardware GPU is available
     if (!this.isSoftwareGl) {
@@ -604,6 +696,22 @@ export class GameEngine {
     soundManager.playScanPulse();
   }
 
+  public toggleMissionTrail(): boolean {
+    this.missionTrailEnabled = !this.missionTrailEnabled;
+    soundManager.playClick();
+    return this.missionTrailEnabled;
+  }
+
+  public setMissionWaypoint(pos: [number, number, number] | null, label: string | null) {
+    if (!pos) {
+      this.missionTargetPos = null;
+      this.missionTargetLabel = null;
+      return;
+    }
+    this.missionTargetPos = new THREE.Vector3(pos[0], groundHeightAt(pos[0], pos[2]), pos[2]);
+    this.missionTargetLabel = label;
+  }
+
   public advanceTime(hours: number) {
     this.timeOfDay = (this.timeOfDay + hours) % 24;
   }
@@ -611,6 +719,7 @@ export class GameEngine {
   public teleportTo(x: number, z: number) {
     this.tobiPos.set(x, groundHeightAt(x, z), z);
     this.tobiVel.set(0, 0, 0);
+    this.posHistory = [];
     this.tobi.root.position.copy(this.tobiPos);
   }
 
@@ -636,6 +745,8 @@ export class GameEngine {
       this.toggleTurboMode();
     } else if (e.code === kb.flightToggle && !e.repeat) {
       this.toggleFlightMode();
+    } else if (e.code === kb.missionTrailToggle && !e.repeat) {
+      this.toggleMissionTrail();
     } else if (e.code === kb.interact && this.currentTarget && !e.repeat) {
       this.callbacks.onInteract(this.currentTarget);
     } else if (e.code === kb.jump && this.isGrounded && !this.flightActive) {
@@ -906,9 +1017,57 @@ export class GameEngine {
       this.tobi.bodyPivot.position.y = Math.sin(t * 2) * 0.015;
     }
 
-    // Flash Turbo / Flight speed trail particles
+    // Flash Turbo / Flight speed trail particles, light streaks & motion-blur afterimages
     const showTrail = this.turboActive || (this.flightActive && horizSpeed > 6);
+    const movingFast = horizSpeed > 2.5;
     this.turboTrailPoints.visible = showTrail;
+    this.streakLines.visible = this.turboActive && movingFast;
+
+    if (this.turboActive && movingFast) {
+      this.posHistory.unshift(this.tobiPos.clone());
+      if (this.posHistory.length > this.afterimageMeshes.length) {
+        this.posHistory.pop();
+      }
+      for (let i = 0; i < this.afterimageMeshes.length; i++) {
+        const ghost = this.afterimageMeshes[i];
+        const hist = this.posHistory[i];
+        if (hist) {
+          ghost.visible = true;
+          ghost.position.set(hist.x, hist.y + 0.9, hist.z);
+          ghost.rotation.y = this.tobiRotY;
+          const shrink = Math.max(0.45, 1.0 - i * 0.055);
+          ghost.scale.set(shrink, shrink, shrink);
+        } else {
+          ghost.visible = false;
+        }
+      }
+
+      // Directional 3D light streak lines flying backward from Tobi
+      this.streakLines.position.copy(this.tobiPos);
+      const sPos = this.streakLines.geometry.attributes.position as THREE.BufferAttribute;
+      const backX = -Math.sin(this.tobiRotY);
+      const backZ = -Math.cos(this.tobiRotY);
+      const streakLen = 3.2;
+      for (let i = 0; i < sPos.count / 2; i++) {
+        let sx = sPos.getX(i * 2) + backX * dt * 38;
+        let sy = sPos.getY(i * 2);
+        let sz = sPos.getZ(i * 2) + backZ * dt * 38;
+        if (Math.hypot(sx, sz) > 5.5) {
+          sx = (Math.random() - 0.5) * 2.2;
+          sy = 0.25 + Math.random() * 1.6;
+          sz = (Math.random() - 0.5) * 2.2;
+        }
+        sPos.setXYZ(i * 2, sx, sy, sz);
+        sPos.setXYZ(i * 2 + 1, sx + backX * streakLen, sy, sz + backZ * streakLen);
+      }
+      sPos.needsUpdate = true;
+    } else {
+      this.posHistory = [];
+      for (const ghost of this.afterimageMeshes) {
+        ghost.visible = false;
+      }
+    }
+
     if (showTrail) {
       this.turboTrailPoints.position.copy(this.tobiPos);
       const tMat = this.turboTrailPoints.material as THREE.PointsMaterial;
@@ -917,13 +1076,13 @@ export class GameEngine {
       const backX = -Math.sin(this.tobiRotY);
       const backZ = -Math.cos(this.tobiRotY);
       for (let i = 0; i < posAttr.count; i++) {
-        let px = posAttr.getX(i) + backX * dt * (this.turboActive ? 18 : 8);
+        let px = posAttr.getX(i) + backX * dt * (this.turboActive ? 22 : 8);
         let py = posAttr.getY(i) + (Math.random() - 0.5) * dt * 2;
-        let pz = posAttr.getZ(i) + backZ * dt * (this.turboActive ? 18 : 8);
-        if (Math.hypot(px, pz) > 3.8 || py < 0 || py > 2.2) {
-          px = (Math.random() - 0.5) * 0.9;
-          py = 0.25 + Math.random() * 1.3;
-          pz = (Math.random() - 0.5) * 0.9;
+        let pz = posAttr.getZ(i) + backZ * dt * (this.turboActive ? 22 : 8);
+        if (Math.hypot(px, pz) > 4.2 || py < 0 || py > 2.2) {
+          px = (Math.random() - 0.5) * 1.0;
+          py = 0.25 + Math.random() * 1.4;
+          pz = (Math.random() - 0.5) * 1.0;
         }
         posAttr.setXYZ(i, px, py, pz);
       }
@@ -1097,6 +1256,50 @@ export class GameEngine {
       (this.scanRing.material as THREE.MeshBasicMaterial).opacity = (1 - p) * 0.8;
       if (this.scanRingTimer <= 0) this.scanRing.visible = false;
     }
+
+    // Mission Waypoint Guiding Trail & Destination Beacon
+    const showMissionTrail = this.missionTrailEnabled && !!this.missionTargetPos;
+    if (showMissionTrail && this.missionTargetPos) {
+      const distToTarget = this.tobiPos.distanceTo(this.missionTargetPos);
+      this.missionBeaconRing.visible = true;
+      this.missionBeaconPillar.visible = distToTarget > 4.5;
+      this.missionBeaconRing.position.set(
+        this.missionTargetPos.x,
+        this.missionTargetPos.y + 1.8 + Math.sin(elapsed * 3) * 0.2,
+        this.missionTargetPos.z,
+      );
+      this.missionBeaconRing.rotation.z += dt * 1.6;
+      this.missionBeaconPillar.position.set(
+        this.missionTargetPos.x,
+        this.missionTargetPos.y + 11,
+        this.missionTargetPos.z,
+      );
+
+      for (let i = 0; i < this.missionTrailNodes.length; i++) {
+        const node = this.missionTrailNodes[i];
+        if (distToTarget < 3.5) {
+          node.visible = false;
+          continue;
+        }
+        node.visible = true;
+        const frac = (i + 1) / (this.missionTrailNodes.length + 1);
+        const nx = THREE.MathUtils.lerp(this.tobiPos.x, this.missionTargetPos.x, frac);
+        const nz = THREE.MathUtils.lerp(this.tobiPos.z, this.missionTargetPos.z, frac);
+        const ny = Math.max(groundHeightAt(nx, nz), THREE.MathUtils.lerp(this.tobiPos.y, this.missionTargetPos.y, frac)) + 0.55;
+        node.position.set(nx, ny, nz);
+
+        const wave = 0.5 + 0.5 * Math.sin(elapsed * 5.5 - i * 0.55);
+        const sc = 0.7 + wave * 0.65;
+        node.scale.set(sc, sc, sc);
+        (node.material as THREE.MeshBasicMaterial).opacity = 0.35 + wave * 0.6;
+      }
+    } else {
+      this.missionBeaconRing.visible = false;
+      this.missionBeaconPillar.visible = false;
+      for (const node of this.missionTrailNodes) {
+        node.visible = false;
+      }
+    }
   }
 
   private updateProximityAndArea(dt: number) {
@@ -1139,6 +1342,9 @@ export class GameEngine {
     this.tickEmitTimer += dt;
     if (this.tickEmitTimer >= 0.08) {
       this.tickEmitTimer = 0;
+      const missionTargetDist = this.missionTargetPos
+        ? Math.round(this.tobiPos.distanceTo(this.missionTargetPos))
+        : 0;
       this.callbacks.onStateTick({
         pos: [this.tobiPos.x, this.tobiPos.y, this.tobiPos.z],
         area,
@@ -1149,6 +1355,9 @@ export class GameEngine {
         turboActive: this.turboActive,
         flightActive: this.flightActive,
         speedMph: this.speedMph,
+        missionTrailEnabled: this.missionTrailEnabled,
+        missionTargetLabel: this.missionTargetLabel,
+        missionTargetDist,
         prompt,
         target: bestTarget,
         timeOfDay: this.timeOfDay,

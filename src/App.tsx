@@ -241,6 +241,9 @@ export default function App() {
   const [turboActive, setTurboActive] = useState(false);
   const [flightActive, setFlightActive] = useState(false);
   const [speedMph, setSpeedMph] = useState(0);
+  const [missionTrailEnabled, setMissionTrailEnabled] = useState(true);
+  const [missionTargetLabel, setMissionTargetLabel] = useState<string | null>(null);
+  const [missionTargetDist, setMissionTargetDist] = useState(0);
   const [flashlightOn, setFlashlightOn] = useState(false);
   const [interactionPrompt, setInteractionPrompt] = useState<string | null>(null);
   const [currentTarget, setCurrentTarget] = useState<InteractTarget | null>(null);
@@ -309,6 +312,55 @@ export default function App() {
     saveData.waterSim.waterQualityPct,
     saveData.weather,
     saveData.settings,
+  ]);
+
+  // Sync active mission waypoint to 3D guiding mission trail
+  useEffect(() => {
+    if (!engineRef.current || !sessionActive) return;
+    if (saveData.gameMode !== 'story' || saveData.storyCompleted) {
+      engineRef.current.setMissionWaypoint(null, null);
+      return;
+    }
+
+    const OBJECTIVE_WAYPOINTS: Record<
+      string,
+      { pos: [number, number, number]; label: string }
+    > = {
+      m1_1: { pos: [0, 0, -4.5], label: 'Village Centre Square' },
+      m1_2: { pos: [-3.5, 0, -7], label: 'Elder Adebayo' },
+      m1_3: { pos: [0, 0, -4.5], label: 'Public Water Tap' },
+      m2_1: { pos: [-20, 0, 4], label: 'Riverbank' },
+      m2_2: { pos: [-19, 0, 4], label: 'Farmer Musa' },
+      m2_3: { pos: [-22, 0, 8], label: 'Burst Riverbank Pipe' },
+      m3_1: { pos: [16, 0, -15], label: 'Water Treatment Station' },
+      m3_2: { pos: [15.5, 0, -18], label: 'Technician Chioma' },
+      m3_3: { pos: [20, 0, -20], label: 'Main Distribution Pump' },
+      m4_1: { pos: [-25.5, 0, -2], label: 'River Sample Point' },
+      m4_2: { pos: [24, 0, -26], label: 'Open Inventory (Tab) -> Water Test Kit' },
+      m4_3: { pos: [24, 0, -26], label: 'Multi-Stage Filtration Tank' },
+      m5_1: { pos: [0, 0, 22], label: 'Forest Trail' },
+      m5_2: { pos: [4, 0, 31], label: 'Forest Notebook Cache' },
+      m5_3: { pos: [-5, 0, 38], label: 'Underground Valve Junction' },
+      m6_1: { pos: [0, 0, -56], label: 'Hilltop Reservoir' },
+      m6_2: { pos: [0, 0, -64], label: 'Hilltop Reservoir Control' },
+      m7_1: { pos: [0, 0, -4.5], label: 'Village Centre Square' },
+      m7_2: { pos: [0, 0, -4.5], label: 'Restored Public Water Tap' },
+    };
+
+    const activeMission = saveData.missions.find((m) => m.id === saveData.currentMissionId);
+    const nextObj = activeMission?.objectives.find((o) => !o.completed);
+    const wp = nextObj ? OBJECTIVE_WAYPOINTS[nextObj.id] : undefined;
+    if (wp) {
+      engineRef.current.setMissionWaypoint(wp.pos, wp.label);
+    } else {
+      engineRef.current.setMissionWaypoint(null, null);
+    }
+  }, [
+    sessionActive,
+    saveData.gameMode,
+    saveData.storyCompleted,
+    saveData.currentMissionId,
+    saveData.missions,
   ]);
 
   // Pause/unpause 3D engine based on active UI overlay
@@ -672,6 +724,9 @@ export default function App() {
           setTurboActive(tick.turboActive);
           setFlightActive(tick.flightActive);
           setSpeedMph(tick.speedMph);
+          setMissionTrailEnabled(tick.missionTrailEnabled);
+          setMissionTargetLabel(tick.missionTargetLabel);
+          setMissionTargetDist(tick.missionTargetDist);
           setInteractionPrompt(tick.prompt);
           setCurrentTarget(tick.target);
 
@@ -1216,6 +1271,9 @@ export default function App() {
           turboActive={turboActive}
           flightActive={flightActive}
           speedMph={speedMph}
+          missionTrailEnabled={missionTrailEnabled}
+          missionTargetLabel={missionTargetLabel}
+          missionTargetDist={missionTargetDist}
           flashlightOn={flashlightOn}
           notification={notification}
           interactionPrompt={interactionPrompt}
@@ -1239,6 +1297,15 @@ export default function App() {
               next
                 ? 'Flight Mode Enabled: Hold Space to Ascend, Ctrl to Descend.'
                 : 'Flight Mode Disabled.',
+            );
+          }}
+          onToggleMissionTrail={() => {
+            const next = engineRef.current?.toggleMissionTrail() ?? !missionTrailEnabled;
+            setMissionTrailEnabled(next);
+            showNotice(
+              next
+                ? 'Mission Guide Trail Activated: Follow the glowing path to your objective!'
+                : 'Mission Guide Trail Hidden.',
             );
           }}
           onToggleFlashlight={() => handleUseTool('flashlight')}

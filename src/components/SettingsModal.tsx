@@ -22,6 +22,7 @@ const KEY_LABELS: { key: keyof KeyBindings; label: string }[] = [
   { key: 'runToggle', label: 'Toggle Run Mode' },
   { key: 'turboToggle', label: 'Flash Turbo (677 MPH)' },
   { key: 'flightToggle', label: 'Toggle Flight Mode' },
+  { key: 'missionTrailToggle', label: 'Mission Guide Trail' },
   { key: 'jump', label: 'Jump / Fly Up' },
   { key: 'crouch', label: 'Crouch / Fly Down' },
   { key: 'interact', label: 'Interact' },

@@ -24,6 +24,7 @@ import {
   Zap,
   Flame,
   Wind,
+  Route,
 } from 'lucide-react';
 import {
   Mission,
@@ -50,12 +51,16 @@ interface HUDProps {
   turboActive: boolean;
   flightActive: boolean;
   speedMph: number;
+  missionTrailEnabled: boolean;
+  missionTargetLabel: string | null;
+  missionTargetDist: number;
   flashlightOn: boolean;
   notification: string | null;
   interactionPrompt: string | null;
   onToggleRun: () => void;
   onToggleTurbo: () => void;
   onToggleFlight: () => void;
+  onToggleMissionTrail: () => void;
   onToggleFlashlight: () => void;
   onUseTool: (toolId: 'pressure_gauge' | 'water_test_kit' | 'inspection_scanner') => void;
   onCycleWeather: () => void;
@@ -82,12 +87,16 @@ export const HUD: React.FC<HUDProps> = ({
   turboActive,
   flightActive,
   speedMph,
+  missionTrailEnabled,
+  missionTargetLabel,
+  missionTargetDist,
   flashlightOn,
   notification,
   interactionPrompt,
   onToggleRun,
   onToggleTurbo,
   onToggleFlight,
+  onToggleMissionTrail,
   onToggleFlashlight,
   onUseTool,
   onCycleWeather,
@@ -149,11 +158,50 @@ export const HUD: React.FC<HUDProps> = ({
   const isNight = timeOfDay < 5.5 || timeOfDay > 19.2;
   const pendingOptional = currentMission?.optionalObjectives?.find((o) => !o.completed);
 
+  const showMotionBlur = turboActive && speedMph > 100;
+
   return (
-    <div className="absolute inset-0 pointer-events-none flex flex-col justify-between p-4 z-30 select-none">
+    <div className="absolute inset-0 pointer-events-none flex flex-col justify-between p-4 z-30 select-none overflow-hidden">
+      {/* Radial Motion Blur & Speed Lines Perimeter Overlay during 677 MPH Flash Turbo */}
+      {showMotionBlur && (
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'radial-gradient(circle at center, rgba(0,0,0,0) 52%, rgba(250,204,21,0.12) 82%, rgba(56,189,248,0.22) 100%)',
+          }}
+        >
+          <svg
+            viewBox="0 0 1000 1000"
+            preserveAspectRatio="none"
+            className="w-full h-full opacity-55"
+          >
+            {Array.from({ length: 24 }).map((_, idx) => {
+              const angle = (idx / 24) * Math.PI * 2;
+              const x1 = 500 + Math.cos(angle) * 340;
+              const y1 = 500 + Math.sin(angle) * 340;
+              const x2 = 500 + Math.cos(angle) * 680;
+              const y2 = 500 + Math.sin(angle) * 680;
+              return (
+                <line
+                  key={idx}
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
+                  stroke={idx % 2 === 0 ? '#fde047' : '#38bdf8'}
+                  strokeWidth={idx % 3 === 0 ? '3.5' : '2'}
+                  strokeLinecap="round"
+                />
+              );
+            })}
+          </svg>
+        </div>
+      )}
+
       {/* Top Bar */}
-      <div className="flex flex-wrap justify-between items-start gap-2 w-full">
-        {/* Top-Left: Mode/Chapter, Location, Time of Day, Weather */}
+      <div className="relative z-10 flex flex-wrap justify-between items-start gap-2 w-full">
+        {/* Top-Left: Mode/Chapter, Location, Speed, Waypoint, Time, Weather */}
         <div className="flex flex-wrap items-center gap-2 pointer-events-auto">
           <div className="bg-emerald-950/90 border border-emerald-500/50 text-emerald-200 px-3 py-2 rounded-xl shadow-lg flex items-center space-x-1.5 text-xs font-bold">
             {gameMode === 'free_exploration' ? (
@@ -170,6 +218,15 @@ export const HUD: React.FC<HUDProps> = ({
             <MapIcon className="w-4 h-4 text-teal-400" />
             <span className="font-semibold text-xs sm:text-sm">{formatAreaName(currentArea)}</span>
           </div>
+
+          {missionTrailEnabled && missionTargetLabel && (
+            <div className="bg-teal-950/90 border border-teal-400/70 text-teal-100 px-3 py-2 rounded-xl shadow-lg flex items-center space-x-1.5 text-xs font-semibold">
+              <Route className="w-3.5 h-3.5 text-teal-300" />
+              <span>
+                Trail &rarr; {missionTargetLabel} ({missionTargetDist}m)
+              </span>
+            </div>
+          )}
 
           {turboActive && (
             <div className="bg-amber-950/90 border border-amber-400 text-amber-200 px-3 py-2 rounded-xl shadow-lg flex items-center space-x-1.5 text-xs font-bold">
@@ -413,6 +470,22 @@ export const HUD: React.FC<HUDProps> = ({
               >
                 <Wind className="w-3.5 h-3.5" />
                 <span>Fly</span>
+              </button>
+
+              <button
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onToggleMissionTrail();
+                }}
+                className={`px-2.5 py-2 rounded-xl border transition-colors flex items-center space-x-1 text-xs font-semibold ${
+                  missionTrailEnabled
+                    ? 'bg-teal-600/40 border-teal-400 text-teal-200'
+                    : 'bg-slate-800 border-slate-700 text-teal-300 hover:bg-slate-700'
+                }`}
+                title="Toggle Mission Guide Trail (V)"
+              >
+                <Route className="w-3.5 h-3.5" />
+                <span>Trail</span>
               </button>
 
               <button
