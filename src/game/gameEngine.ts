@@ -14,12 +14,18 @@ import {
 import { soundManager } from '../audio/soundManager';
 import { createWorldTextures, WorldTextures } from './textures';
 import {
+  createBlacksmithForge,
   createBuilding,
+  createFarmPlots,
+  createInstancedLamps,
   createInstancedRocks,
   createInstancedTrees,
   createInteractiveProp,
+  createMarketStall,
   createNPCModel,
+  createPalaverPavilion,
   createTobiRig,
+  createVillageArchway,
   createWoodenBridge,
   groundHeightAt,
   TobiRig,
@@ -89,6 +95,9 @@ export class GameEngine {
   private hemiLight!: THREE.HemisphereLight;
   private sunLight!: THREE.DirectionalLight;
   private villageLantern!: THREE.PointLight;
+  private marketLantern!: THREE.PointLight;
+  private westLantern!: THREE.PointLight;
+  private lampBulbMat!: THREE.MeshStandardMaterial;
   private windowMaterials: THREE.MeshStandardMaterial[] = [];
 
   // Player state
@@ -388,14 +397,22 @@ export class GameEngine {
     this.sunLight.shadow.normalBias = 0.02;
     this.scene.add(this.sunLight);
 
-    this.villageLantern = new THREE.PointLight(0xffb347, 0, 26, 1.5);
+    this.villageLantern = new THREE.PointLight(0xffb347, 0, 28, 1.5);
     this.villageLantern.position.set(0, 4.2, -4.5);
     this.scene.add(this.villageLantern);
+
+    this.marketLantern = new THREE.PointLight(0xff9f43, 0, 32, 1.4);
+    this.marketLantern.position.set(32, 4.5, 13);
+    this.scene.add(this.marketLantern);
+
+    this.westLantern = new THREE.PointLight(0xffb347, 0, 30, 1.4);
+    this.westLantern.position.set(-53, 4.5, 2);
+    this.scene.add(this.westLantern);
   }
 
   private buildWorld() {
-    // Displaced Terrain Mesh matching groundHeightAt
-    const terrainGeo = new THREE.PlaneGeometry(240, 240, 96, 96);
+    // Displaced Terrain Mesh matching groundHeightAt (expanded 320x320)
+    const terrainGeo = new THREE.PlaneGeometry(320, 320, 112, 112);
     terrainGeo.rotateX(-Math.PI / 2);
     const posAttr = terrainGeo.attributes.position;
     for (let i = 0; i < posAttr.count; i++) {
@@ -423,35 +440,58 @@ export class GameEngine {
     });
 
     // Village Square Circular Plaza
-    const plaza = new THREE.Mesh(new THREE.CircleGeometry(11.5, 32), roadMat);
+    const plaza = new THREE.Mesh(new THREE.CircleGeometry(12.5, 32), roadMat);
     plaza.rotation.x = -Math.PI / 2;
     plaza.position.set(0, 0.03, -4);
     plaza.receiveShadow = true;
     this.scene.add(plaza);
 
-    // East-West Road (Riverbank <-> Village <-> Treatment Station)
-    const ewRoad = new THREE.Mesh(new THREE.PlaneGeometry(54, 4.2), roadMat);
+    // Expanded East-West Main Road (West Bank School <-> Bridge <-> Village <-> Oja Market)
+    const ewRoad = new THREE.Mesh(new THREE.PlaneGeometry(116, 4.4), roadMat);
     ewRoad.rotation.x = -Math.PI / 2;
-    ewRoad.position.set(-2, 0.03, 2);
+    ewRoad.position.set(-10, 0.03, 2);
     ewRoad.receiveShadow = true;
     this.scene.add(ewRoad);
 
+    // Oja Market Quarter Plaza & Connector
+    const marketPlaza = new THREE.Mesh(new THREE.CircleGeometry(13.5, 32), roadMat);
+    marketPlaza.rotation.x = -Math.PI / 2;
+    marketPlaza.position.set(32, 0.03, 14);
+    marketPlaza.receiveShadow = true;
+    this.scene.add(marketPlaza);
+
+    const marketConnector = new THREE.Mesh(new THREE.PlaneGeometry(5.0, 14), roadMat);
+    marketConnector.rotation.x = -Math.PI / 2;
+    marketConnector.position.set(32, 0.03, 7);
+    marketConnector.receiveShadow = true;
+    this.scene.add(marketConnector);
+
+    // West Bank School & Clinic Courtyard Plaza
+    const westPlaza = new THREE.Mesh(new THREE.CircleGeometry(11.0, 32), roadMat);
+    westPlaza.rotation.x = -Math.PI / 2;
+    westPlaza.position.set(-53, 0.03, 2);
+    westPlaza.receiveShadow = true;
+    this.scene.add(westPlaza);
+
     // Station Pad
-    const stationPad = new THREE.Mesh(new THREE.PlaneGeometry(18, 20), new THREE.MeshStandardMaterial({
-      map: this.textures.concrete,
-      roughness: 0.85,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-    }));
+    const stationPad = new THREE.Mesh(
+      new THREE.PlaneGeometry(18, 20),
+      new THREE.MeshStandardMaterial({
+        map: this.textures.concrete,
+        roughness: 0.85,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+      }),
+    );
     stationPad.rotation.x = -Math.PI / 2;
     stationPad.position.set(21, 0.04, -22);
     stationPad.receiveShadow = true;
     this.scene.add(stationPad);
 
     // Forest Trail Dirt Path
-    const forestRoad = new THREE.Mesh(new THREE.PlaneGeometry(4.0, 42), roadMat);
+    const forestRoad = new THREE.Mesh(new THREE.PlaneGeometry(4.0, 44), roadMat);
     forestRoad.rotation.x = -Math.PI / 2;
-    forestRoad.position.set(-1, 0.03, 24);
+    forestRoad.position.set(-1, 0.03, 25);
     forestRoad.receiveShadow = true;
     this.scene.add(forestRoad);
 
@@ -465,7 +505,7 @@ export class GameEngine {
       transparent: true,
       opacity: 0.88,
     });
-    this.riverMesh = new THREE.Mesh(new THREE.PlaneGeometry(15, 220), this.riverMat);
+    this.riverMesh = new THREE.Mesh(new THREE.PlaneGeometry(15, 280), this.riverMat);
     this.riverMesh.rotation.x = -Math.PI / 2;
     this.riverMesh.position.set(-32, -0.38, 0);
     this.riverMesh.receiveShadow = true;
@@ -475,15 +515,40 @@ export class GameEngine {
     const bridge = createWoodenBridge(this.textures);
     this.scene.add(bridge);
 
-    // Village Buildings + Colliders
-    const buildings: { pos: [number, number, number]; w: number; h: number; d: number; tint: number; rot?: number }[] = [
+    // Village Archways framing main roads
+    this.scene.add(createVillageArchway([0, 0, 10], 0, this.textures));
+    this.scene.add(createVillageArchway([15.5, 0, 2], Math.PI / 2, this.textures));
+    this.scene.add(createVillageArchway([-41, 0, 2], Math.PI / 2, this.textures));
+
+    // Expanded Village Buildings across Village Centre, Market Quarter & West Bank + Colliders
+    const buildings: {
+      pos: [number, number, number];
+      w: number;
+      h: number;
+      d: number;
+      tint: number;
+      rot?: number;
+      badge?: 'clinic' | 'school' | 'workshop';
+    }[] = [
+      // Village Centre
       { pos: [-11, 0, -10], w: 6.5, h: 3.6, d: 5.5, tint: 0xe6ccb2, rot: 0.2 },
       { pos: [10.5, 0, -9], w: 7.0, h: 3.8, d: 5.5, tint: 0xdcb996, rot: -0.25 },
       { pos: [-10, 0, -22], w: 6.0, h: 3.5, d: 5.0, tint: 0xd4a373, rot: 0.1 },
       { pos: [6, 0, -23], w: 5.5, h: 3.2, d: 5.0, tint: 0xead2ac, rot: -0.1 },
+      { pos: [-14, 0, 12], w: 5.4, h: 3.2, d: 4.8, tint: 0xdeb887, rot: 0.35 },
+      { pos: [-3, 0, -30], w: 6.2, h: 3.5, d: 4.8, tint: 0xe3c6a8, rot: 0 },
+      // Oja Market Quarter
+      { pos: [44, 0, -4], w: 6.4, h: 3.7, d: 5.4, tint: 0xd9b38c, rot: -0.25 },
+      { pos: [49, 0, 15], w: 6.0, h: 3.5, d: 5.5, tint: 0xe6ccb2, rot: -Math.PI / 2 },
+      { pos: [31, 0, 31], w: 6.8, h: 3.6, d: 5.2, tint: 0xd4a373, rot: Math.PI },
+      // West Bank School, Health Clinic & Grandfather's Old Workshop
+      { pos: [-52, 0, -12], w: 7.5, h: 3.8, d: 5.8, tint: 0xf1f5f9, rot: 0, badge: 'clinic' },
+      { pos: [-59, 0, 18], w: 8.5, h: 4.0, d: 6.2, tint: 0xf5deb3, rot: Math.PI - 0.1, badge: 'school' },
+      { pos: [-66, 0, -19], w: 6.2, h: 3.4, d: 5.2, tint: 0xc29b70, rot: 0.35, badge: 'workshop' },
+      { pos: [-43, 0, -11], w: 5.2, h: 3.1, d: 4.6, tint: 0xe3c6a8, rot: -0.25 },
     ];
     for (const b of buildings) {
-      const built = createBuilding(b.pos, b.w, b.h, b.d, b.tint, this.textures, b.rot || 0);
+      const built = createBuilding(b.pos, b.w, b.h, b.d, b.tint, this.textures, b.rot || 0, b.badge);
       this.scene.add(built.group);
       this.windowMaterials.push(...built.windowMaterials);
       this.colliders.push({
@@ -493,6 +558,25 @@ export class GameEngine {
         halfD: b.d / 2 + 0.6,
       });
     }
+
+    // Oja Market Quarter Stalls, Forge & Palaver Pavilion
+    const stalls: { pos: [number, number, number]; a: number; b: number; rot: number }[] = [
+      { pos: [25, 0, 23], a: 0xdc2626, b: 0xfef3c7, rot: Math.PI },
+      { pos: [32, 0, 24], a: 0x0f766e, b: 0xfef3c7, rot: Math.PI },
+      { pos: [39, 0, 23], a: 0xd97706, b: 0x78350f, rot: Math.PI - 0.2 },
+      { pos: [42, 0, 11], a: 0x15803d, b: 0xfde047, rot: -Math.PI / 2 },
+      { pos: [42, 0, 16], a: 0x9f1239, b: 0xfef3c7, rot: -Math.PI / 2 },
+    ];
+    for (const st of stalls) {
+      this.scene.add(createMarketStall(st.pos, st.a, st.b, this.textures, st.rot));
+      this.colliders.push({ x: st.pos[0], z: st.pos[2], halfW: 1.7, halfD: 1.2 });
+    }
+
+    this.scene.add(createBlacksmithForge([38, 0, -1], this.textures));
+    this.colliders.push({ x: 38, z: -1, halfW: 2.3, halfD: 1.5 });
+
+    this.scene.add(createPalaverPavilion([22, 0, 15], this.textures));
+    this.colliders.push({ x: 22, z: 15, halfW: 3.1, halfD: 3.1 });
 
     // Treatment Station Storage Tanks (decorative + colliders)
     const bigTankMat = new THREE.MeshStandardMaterial({
@@ -506,11 +590,14 @@ export class GameEngine {
     this.scene.add(bigTank);
     this.colliders.push({ x: 27, z: -15, halfW: 2.6, halfD: 2.6 });
 
-    // Instanced Savanna Trees & Rocks
+    // Farm Crop Plots, Streetlamps, Instanced Savanna/Orchard Trees & Rocks
+    createFarmPlots(this.scene, this.textures);
+    const lamps = createInstancedLamps(this.scene, this.textures);
+    this.lampBulbMat = lamps.bulbMat;
     createInstancedTrees(this.scene);
     createInstancedRocks(this.scene);
 
-    // Spawn all 6 NPCs
+    // Spawn all NPCs
     for (const npc of NPCS) {
       const mesh = createNPCModel(npc, this.textures);
       this.scene.add(mesh);
@@ -801,13 +888,20 @@ export class GameEngine {
     if (Math.abs(z - 2) < 2.2 && x < -24 && x > -40) return 'wood';
     if (Math.abs(x + 32) < 7.5 && Math.abs(z - 2) >= 2.2) return 'water';
     if (x > 12 && x < 30 && z > -32 && z < -12) return 'concrete';
-    if (Math.hypot(x, z + 4) < 11.5 || (Math.abs(z - 2) < 2.2 && x > -25 && x < 18)) return 'dirt';
+    if (
+      Math.hypot(x, z + 4) < 12.5 ||
+      Math.hypot(x - 32, z - 14) < 13.5 ||
+      Math.hypot(x + 53, z - 2) < 11.0 ||
+      (Math.abs(z - 2) < 2.3 && x > -68 && x < 48)
+    ) {
+      return 'dirt';
+    }
     return 'grass';
   }
 
   private resolveCollisions(nextX: number, nextZ: number): [number, number] {
-    let rx = THREE.MathUtils.clamp(nextX, -88, 88);
-    let rz = THREE.MathUtils.clamp(nextZ, -85, 85);
+    let rx = THREE.MathUtils.clamp(nextX, -118, 118);
+    let rz = THREE.MathUtils.clamp(nextZ, -105, 105);
     const radius = 0.55;
 
     // Allow flying cleanly over rooftops & tanks when airborne above 4.2m
@@ -1168,6 +1262,11 @@ export class GameEngine {
     this.sunLight.intensity = isNight ? 0.25 : isSunset ? 0.95 : this.weather === 'heavy_rain' ? 0.7 : 1.35;
     this.hemiLight.intensity = isNight ? 0.35 : 0.85;
     this.villageLantern.intensity = isNight ? 2.5 : 0;
+    this.marketLantern.intensity = isNight ? 2.6 : 0;
+    this.westLantern.intensity = isNight ? 2.4 : 0;
+    if (this.lampBulbMat) {
+      this.lampBulbMat.emissiveIntensity = isNight ? 1.5 : isSunset ? 0.75 : 0.15;
+    }
 
     for (const wm of this.windowMaterials) {
       wm.emissiveIntensity = isNight ? 0.9 : 0.12;
@@ -1236,7 +1335,7 @@ export class GameEngine {
     }
 
     for (const entry of this.objEntries) {
-      if (entry.data.id === 'pump_station' && this.repairedIds.has('pump_station')) {
+      if (entry.data.type === 'pump' && this.repairedIds.has(entry.data.id)) {
         const wheel = entry.mesh.getObjectByName('spinning_wheel');
         if (wheel) wheel.rotation.x += dt * 6.0;
       }
@@ -1307,9 +1406,11 @@ export class GameEngine {
     const x = this.tobiPos.x;
     const z = this.tobiPos.z;
     let area: AreaId = 'village_centre';
-    if (z < -42) area = 'hilltop_reservoir';
-    else if (x > 12 && z < 4) area = 'water_station';
-    else if (z > 18) area = 'forest_trail';
+    if (z < -42 && x > -34) area = 'hilltop_reservoir';
+    else if (x <= -40) area = 'west_orchard';
+    else if (x >= 14 && z > -6 && z < 36) area = 'market_quarter';
+    else if (x >= 12 && z <= -6) area = 'water_station';
+    else if (z > 18 && x > -16) area = 'forest_trail';
     else if (x < -14) area = 'riverbank';
 
     // Find closest NPC or Interactive Object within 3.4m

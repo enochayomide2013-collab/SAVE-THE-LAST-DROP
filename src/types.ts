@@ -36,7 +36,9 @@ export type GameState =
 
 export type AreaId =
   | 'village_centre'
+  | 'market_quarter'
   | 'riverbank'
+  | 'west_orchard'
   | 'water_station'
   | 'forest_trail'
   | 'hilltop_reservoir';
@@ -112,6 +114,8 @@ export interface StoryDiscovery {
   chapter: ChapterId;
   title: string;
   detail: string;
+  category?: 'engineering' | 'village_story';
+  speaker?: string;
 }
 
 export interface DialogueChoice {
@@ -136,6 +140,7 @@ export interface NPCData {
   choices?: DialogueChoice[];
   questIdToCheck?: number;
   objectiveOnTalk?: string;
+  storyUnlock?: Omit<StoryDiscovery, 'chapter'>;
 }
 
 export type InteractiveType =
@@ -145,6 +150,8 @@ export type InteractiveType =
   | 'tank'
   | 'valve'
   | 'reservoir'
+  | 'well'
+  | 'lore_plaque'
   | 'notebook'
   | 'sample_point'
   | 'noticeboard'

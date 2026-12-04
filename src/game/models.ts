@@ -18,26 +18,34 @@ export function groundHeightAt(x: number, z: number): number {
     h -= t * t * 1.4;
   }
 
-  // Hilltop Reservoir elevation north-west/north (z < -40)
-  if (z < -38) {
+  // Hilltop Reservoir elevation north (z < -38, central & east-north ridge)
+  if (z < -38 && x > -34) {
     const hillT = Math.min(1, (-38 - z) / 22);
-    // Smoothstep ramp
     const smooth = hillT * hillT * (3 - 2 * hillT);
     h += smooth * 4.5;
   }
 
-  // Gentle rolling outer terrain perimeter (> 55m from center)
+  // Gentle rolling outer terrain perimeter (> 92m from center)
   const distFromCenter = Math.hypot(x, z);
-  if (distFromCenter > 65) {
-    const rim = Math.min(1, (distFromCenter - 65) / 35);
+  if (distFromCenter > 92) {
+    const rim = Math.min(1, (distFromCenter - 92) / 38);
     h += rim * rim * 6.0;
   }
 
-  // Subtle organic undulation outside flat village square & treatment pad
-  const inVillageSquare = Math.abs(x) < 16 && z > -24 && z < 14;
-  const inStationPad = x > 12 && x < 32 && z > -34 && z < -12;
-  const onHilltopPad = Math.abs(x) < 12 && z < -56 && z > -76;
-  if (!inVillageSquare && !inStationPad && !onHilltopPad && riverDist >= 10) {
+  // Subtle organic undulation outside flat village, market, west bank & treatment pads
+  const inVillageSquare = Math.abs(x) < 18 && z > -30 && z < 16;
+  const inMarketQuarter = x >= 14 && x < 56 && z > -8 && z < 34;
+  const inWestOrchard = x <= -40 && x > -76 && z > -28 && z < 30;
+  const inStationPad = x > 12 && x < 32 && z > -34 && z < -8;
+  const onHilltopPad = Math.abs(x) < 14 && z < -56 && z > -76;
+  if (
+    !inVillageSquare &&
+    !inMarketQuarter &&
+    !inWestOrchard &&
+    !inStationPad &&
+    !onHilltopPad &&
+    riverDist >= 10
+  ) {
     h += Math.sin(x * 0.08) * Math.cos(z * 0.08) * 0.25;
   }
 
@@ -304,6 +312,7 @@ export function createBuilding(
   wallTint: number,
   textures: WorldTextures,
   rotY = 0,
+  badge?: 'clinic' | 'school' | 'workshop',
 ): { group: THREE.Group; windowMaterials: THREE.MeshStandardMaterial[] } {
   const group = new THREE.Group();
   const windowMaterials: THREE.MeshStandardMaterial[] = [];
@@ -384,6 +393,45 @@ export function createBuilding(
     win.position.set(wx, 0.35 + h * 0.55, d / 2 + 0.03);
     group.add(win);
   });
+
+  // Architectural Signifiers (Clinic Red Cross / School Bell Cupola / Workshop Pipe Rack)
+  if (badge === 'clinic') {
+    const signBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(1.3, 1.1, 0.1),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 }),
+    );
+    signBoard.position.set(0, 0.35 + h - 0.35, d / 2 + 0.08);
+    group.add(signBoard);
+
+    const crossMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 });
+    const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.22, 0.08), crossMat);
+    crossH.position.set(0, 0.35 + h - 0.35, d / 2 + 0.14);
+    group.add(crossH);
+    const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.7, 0.08), crossMat);
+    crossV.position.set(0, 0.35 + h - 0.35, d / 2 + 0.14);
+    group.add(crossV);
+  } else if (badge === 'school') {
+    const cupola = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 0.9, 1.1),
+      new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.7 }),
+    );
+    cupola.position.y = 0.35 + h + h * 0.48;
+    group.add(cupola);
+    const bell = new THREE.Mesh(
+      new THREE.ConeGeometry(0.26, 0.35, 12),
+      new THREE.MeshStandardMaterial({ color: 0xd4a017, metalness: 0.85, roughness: 0.25 }),
+    );
+    bell.position.y = 0.35 + h + h * 0.42;
+    group.add(bell);
+  } else if (badge === 'workshop') {
+    const rackPipe = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.14, 2.8, 12),
+      new THREE.MeshStandardMaterial({ color: 0xb45309, metalness: 0.7, roughness: 0.3 }),
+    );
+    rackPipe.rotation.z = Math.PI / 2;
+    rackPipe.position.set(0, 1.35, d / 2 + 0.35);
+    group.add(rackPipe);
+  }
 
   const [bx, , bz] = pos;
   group.position.set(bx, groundHeightAt(bx, bz), bz);
@@ -673,6 +721,71 @@ export function createInteractiveProp(
     const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.08), brassMat);
     clasp.position.set(0, 0.65, 0.56);
     group.add(clasp);
+  } else if (obj.type === 'well') {
+    const stoneMat = new THREE.MeshStandardMaterial({ map: textures.concrete, color: 0x9ca3af, roughness: 0.9 });
+    const woodMat = new THREE.MeshStandardMaterial({ map: textures.woodPlank, roughness: 0.78 });
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.2, 0.9, 16, 1, true), stoneMat);
+    rim.position.y = 0.45;
+    rim.castShadow = true;
+    group.add(rim);
+
+    const waterDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(1.0, 16),
+      new THREE.MeshStandardMaterial({ color: 0x0e7490, roughness: 0.15, metalness: 0.2 }),
+    );
+    waterDisc.rotation.x = -Math.PI / 2;
+    waterDisc.position.y = 0.52;
+    group.add(waterDisc);
+
+    [-0.95, 0.95].forEach((px) => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.9, 0.14), woodMat);
+      post.position.set(px, 1.35, 0);
+      post.castShadow = true;
+      group.add(post);
+    });
+
+    const roof = new THREE.Mesh(
+      new THREE.ConeGeometry(1.5, 0.95, 4),
+      new THREE.MeshStandardMaterial({ map: textures.corrugatedRoof, roughness: 0.6 }),
+    );
+    roof.position.y = 2.65;
+    roof.rotation.y = Math.PI / 4;
+    roof.castShadow = true;
+    group.add(roof);
+
+    const windlass = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.9, 10), brassMat);
+    windlass.rotation.z = Math.PI / 2;
+    windlass.position.set(0, 1.75, 0);
+    group.add(windlass);
+
+    const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), statusMat);
+    beacon.position.set(0, 3.25, 0);
+    beacon.name = 'status_accent';
+    group.add(beacon);
+  } else if (obj.type === 'lore_plaque') {
+    const stoneMat = new THREE.MeshStandardMaterial({ map: textures.concrete, color: 0x78716c, roughness: 0.88 });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.35, 1.2), stoneMat);
+    base.position.y = 0.175;
+    group.add(base);
+
+    const pedestal = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.2, 0.55), stoneMat);
+    pedestal.position.y = 0.95;
+    pedestal.castShadow = true;
+    group.add(pedestal);
+
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.65, 0.08), brassMat);
+    plate.position.set(0, 1.48, 0.18);
+    plate.rotation.x = -0.38;
+    group.add(plate);
+
+    [-0.75, 0.75].forEach((px) => {
+      const pot = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.22, 0.16, 0.42, 12),
+        new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.85 }),
+      );
+      pot.position.set(px, 0.55, 0.25);
+      group.add(pot);
+    });
   }
 
   const [ox, , oz] = obj.position;
@@ -709,29 +822,292 @@ export function createWoodenBridge(textures: WorldTextures): THREE.Group {
   return group;
 }
 
+export function createMarketStall(
+  pos: [number, number, number],
+  awningColorA: number,
+  awningColorB: number,
+  textures: WorldTextures,
+  rotY = 0,
+): THREE.Group {
+  const group = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ map: textures.woodPlank, roughness: 0.82 });
+  const clayMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.78 });
+  const produceMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 });
+
+  [
+    [-1.4, -0.8],
+    [1.4, -0.8],
+    [-1.4, 0.8],
+    [1.4, 0.8],
+  ].forEach(([px, pz]) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.3, 0.11), woodMat);
+    post.position.set(px, 1.15, pz);
+    post.castShadow = true;
+    group.add(post);
+  });
+
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.78, 0.85), woodMat);
+  counter.position.set(0, 0.39, 0.35);
+  counter.castShadow = true;
+  group.add(counter);
+
+  const canopyA = new THREE.Mesh(
+    new THREE.BoxGeometry(1.6, 0.1, 2.2),
+    new THREE.MeshStandardMaterial({ color: awningColorA, roughness: 0.72 }),
+  );
+  canopyA.position.set(-0.78, 2.35, 0);
+  canopyA.rotation.x = 0.14;
+  canopyA.castShadow = true;
+  group.add(canopyA);
+
+  const canopyB = new THREE.Mesh(
+    new THREE.BoxGeometry(1.6, 0.1, 2.2),
+    new THREE.MeshStandardMaterial({ color: awningColorB, roughness: 0.72 }),
+  );
+  canopyB.position.set(0.78, 2.35, 0);
+  canopyB.rotation.x = 0.14;
+  canopyB.castShadow = true;
+  group.add(canopyB);
+
+  const jar = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.14, 0.42, 12), clayMat);
+  jar.position.set(-0.7, 0.99, 0.35);
+  group.add(jar);
+
+  const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.22, 0.28, 12), produceMat);
+  basket.position.set(0.65, 0.92, 0.35);
+  group.add(basket);
+
+  const [sx, , sz] = pos;
+  group.position.set(sx, groundHeightAt(sx, sz), sz);
+  group.rotation.y = rotY;
+  return group;
+}
+
+export function createBlacksmithForge(pos: [number, number, number], textures: WorldTextures): THREE.Group {
+  const group = new THREE.Group();
+  const stoneMat = new THREE.MeshStandardMaterial({ map: textures.concrete, color: 0x57534e, roughness: 0.92 });
+  const metalMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.82, roughness: 0.28 });
+  const woodMat = new THREE.MeshStandardMaterial({ map: textures.woodPlank, roughness: 0.85 });
+
+  const hearth = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.1, 1.6), stoneMat);
+  hearth.position.set(0, 0.55, 0);
+  hearth.castShadow = true;
+  group.add(hearth);
+
+  const embers = new THREE.Mesh(
+    new THREE.BoxGeometry(0.95, 0.14, 0.75),
+    new THREE.MeshStandardMaterial({
+      color: 0xf97316,
+      emissive: 0xea580c,
+      emissiveIntensity: 1.4,
+      roughness: 0.4,
+    }),
+  );
+  embers.position.set(0, 1.12, 0.1);
+  group.add(embers);
+
+  const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.75, 2.5, 8), stoneMat);
+  chimney.position.set(0, 2.25, -0.35);
+  chimney.castShadow = true;
+  group.add(chimney);
+
+  const stump = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.65, 10), woodMat);
+  stump.position.set(1.85, 0.325, 0.7);
+  group.add(stump);
+
+  const anvil = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.34, 0.34), metalMat);
+  anvil.position.set(1.85, 0.82, 0.7);
+  anvil.castShadow = true;
+  group.add(anvil);
+
+  const trough = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.5, 0.6), woodMat);
+  trough.position.set(-1.6, 0.25, 0.65);
+  group.add(trough);
+
+  const [fx, , fz] = pos;
+  group.position.set(fx, groundHeightAt(fx, fz), fz);
+  return group;
+}
+
+export function createPalaverPavilion(pos: [number, number, number], textures: WorldTextures): THREE.Group {
+  const group = new THREE.Group();
+  const stoneMat = new THREE.MeshStandardMaterial({ map: textures.concrete, roughness: 0.9 });
+  const woodMat = new THREE.MeshStandardMaterial({ map: textures.woodPlank, roughness: 0.8 });
+  const thatchMat = new THREE.MeshStandardMaterial({ color: 0xb48a4e, roughness: 0.92 });
+
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 4.1, 0.3, 18), stoneMat);
+  plinth.position.y = 0.15;
+  plinth.receiveShadow = true;
+  group.add(plinth);
+
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 2.7, 8), woodMat);
+    post.position.set(Math.cos(a) * 3.1, 1.5, Math.sin(a) * 3.1);
+    post.castShadow = true;
+    group.add(post);
+  }
+
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(4.3, 2.1, 12), thatchMat);
+  roof.position.y = 3.85;
+  roof.castShadow = true;
+  group.add(roof);
+
+  const ringBench = new THREE.Mesh(
+    new THREE.TorusGeometry(2.3, 0.24, 6, 18, Math.PI * 1.45),
+    woodMat,
+  );
+  ringBench.rotation.x = Math.PI / 2;
+  ringBench.position.y = 0.65;
+  group.add(ringBench);
+
+  const [px, , pz] = pos;
+  group.position.set(px, groundHeightAt(px, pz), pz);
+  return group;
+}
+
+export function createVillageArchway(
+  pos: [number, number, number],
+  rotY: number,
+  textures: WorldTextures,
+): THREE.Group {
+  const group = new THREE.Group();
+  const pillarMat = new THREE.MeshStandardMaterial({ map: textures.mudBrick, color: 0xd6b58d, roughness: 0.88 });
+  const beamMat = new THREE.MeshStandardMaterial({ map: textures.woodPlank, roughness: 0.78 });
+  const signMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.5 });
+
+  [-2.6, 2.6].forEach((px) => {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.65, 3.6, 0.65), pillarMat);
+    col.position.set(px, 1.8, 0);
+    col.castShadow = true;
+    group.add(col);
+  });
+
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(6.1, 0.42, 0.75), beamMat);
+  lintel.position.set(0, 3.7, 0);
+  lintel.castShadow = true;
+  group.add(lintel);
+
+  const plaque = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.55, 0.16), signMat);
+  plaque.position.set(0, 3.72, 0.36);
+  group.add(plaque);
+
+  const [ax, , az] = pos;
+  group.position.set(ax, groundHeightAt(ax, az), az);
+  group.rotation.y = rotY;
+  return group;
+}
+
+export function createFarmPlots(scene: THREE.Scene, textures: WorldTextures): THREE.Group {
+  const group = new THREE.Group();
+  const soilMat = new THREE.MeshStandardMaterial({ map: textures.dirt, color: 0x5c3d28, roughness: 0.95 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 });
+
+  const plotCoords: [number, number][] = [
+    [-21, 13],
+    [-21, 17],
+    [-21, 21],
+    [-46, 23],
+    [-51, 23],
+  ];
+
+  for (const [px, pz] of plotCoords) {
+    const py = groundHeightAt(px, pz);
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.24, 1.6), soilMat);
+    bed.position.set(px, py + 0.12, pz);
+    bed.receiveShadow = true;
+    group.add(bed);
+
+    for (let c = -1.5; c <= 1.5; c += 0.75) {
+      const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0), leafMat);
+      bush.position.set(px + c, py + 0.42, pz);
+      bush.castShadow = true;
+      group.add(bush);
+    }
+  }
+
+  scene.add(group);
+  return group;
+}
+
+export function createInstancedLamps(
+  scene: THREE.Scene,
+  textures: WorldTextures,
+): { group: THREE.Group; bulbMat: THREE.MeshStandardMaterial } {
+  const group = new THREE.Group();
+  const poleMat = new THREE.MeshStandardMaterial({ map: textures.brushedMetal, metalness: 0.75, roughness: 0.35 });
+  const bulbMat = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.25,
+    roughness: 0.2,
+  });
+
+  const lampSpots: [number, number][] = [
+    [-6, 3.8],
+    [6, 3.8],
+    [16, 4.2],
+    [28, 4.2],
+    [35, 16],
+    [-16, 3.8],
+    [-45, 4.2],
+    [-56, 4.2],
+    [15, -13],
+    [-4, 19],
+  ];
+
+  for (const [lx, lz] of lampSpots) {
+    const y = groundHeightAt(lx, lz);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 3.4, 8), poleMat);
+    post.position.set(lx, y + 1.7, lz);
+    post.castShadow = true;
+    group.add(post);
+
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.08, 0.08), poleMat);
+    arm.position.set(lx + 0.22, y + 3.35, lz);
+    group.add(arm);
+
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), bulbMat);
+    bulb.position.set(lx + 0.45, y + 3.22, lz);
+    group.add(bulb);
+  }
+
+  scene.add(group);
+  return { group, bulbMat };
+}
+
 export function createInstancedTrees(scene: THREE.Scene): THREE.InstancedMesh[] {
   const positions: [number, number][] = [];
-  // Deterministic ring + Forest Trail groves
-  for (let i = 0; i < 85; i++) {
-    const angle = (i / 85) * Math.PI * 2;
-    const radius = 34 + (i % 5) * 9;
-    const x = Math.cos(angle) * radius + Math.sin(i * 3.1) * 5;
-    const z = Math.sin(angle) * radius + Math.cos(i * 2.7) * 5;
+  // Deterministic outer ring + savanna perimeter groves
+  for (let i = 0; i < 120; i++) {
+    const angle = (i / 120) * Math.PI * 2;
+    const radius = 58 + (i % 6) * 9;
+    const x = Math.cos(angle) * radius + Math.sin(i * 3.1) * 6;
+    const z = Math.sin(angle) * radius + Math.cos(i * 2.7) * 6;
 
-    // Exclude river channel, roads, and Hilltop Reservoir center
-    if (Math.abs(x + 32) < 9) continue;
-    if (Math.abs(x) < 6 && z > -70 && z < 45) continue;
-    if (Math.abs(z) < 5 && x > -30 && x < 26) continue;
-    if (x > 12 && x < 32 && z > -34 && z < -12) continue;
+    // Exclude river channel, roads, market, west bank buildings, hilltop reservoir & station
+    if (Math.abs(x + 32) < 10) continue;
+    if (Math.abs(x) < 7 && z > -75 && z < 50) continue;
+    if (Math.abs(z - 2) < 6 && x > -72 && x < 54) continue;
+    if (x > 10 && x < 54 && z > -36 && z < 32) continue;
+    if (x < -38 && x > -74 && z > -24 && z < 20) continue;
     positions.push([x, z]);
   }
 
   // Extra dense Forest Trail trees
-  for (let i = 0; i < 35; i++) {
+  for (let i = 0; i < 38; i++) {
     const side = i % 2 === 0 ? -1 : 1;
     const x = side * (8 + ((i * 7) % 18));
-    const z = 18 + ((i * 3.7) % 34);
+    const z = 20 + ((i * 3.7) % 36);
+    if (x > 12 && z < 32) continue;
     positions.push([x, z]);
+  }
+
+  // West Orchard Mango & Citrus Trees
+  for (let i = 0; i < 16; i++) {
+    const col = i % 4;
+    const row = Math.floor(i / 4);
+    positions.push([-43 - col * 5.2, 26 + row * 4.8]);
   }
 
   const count = positions.length;
@@ -785,7 +1161,9 @@ export function createInstancedRocks(scene: THREE.Scene): THREE.InstancedMesh {
     // Riverbank rocks + Hilltop boulders
     if (i < 28) {
       const side = i % 2 === 0 ? -24 : -40;
-      coords.push([side + Math.sin(i) * 2.2, -32 + i * 2.4]);
+      const rz = -32 + i * 2.4;
+      if (Math.abs(rz - 2) < 3.5) continue;
+      coords.push([side + Math.sin(i) * 2.2, rz]);
     } else {
       const ang = ((i - 28) / 20) * Math.PI * 2;
       coords.push([Math.cos(ang) * 14, -64 + Math.sin(ang) * 11]);

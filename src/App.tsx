@@ -78,7 +78,9 @@ const WEATHER_CYCLE: WeatherType[] = [
 
 const ALL_AREAS: AreaId[] = [
   'village_centre',
+  'market_quarter',
   'riverbank',
+  'west_orchard',
   'water_station',
   'forest_trail',
   'hilltop_reservoir',
@@ -86,11 +88,12 @@ const ALL_AREAS: AreaId[] = [
 
 function computeUnlockedAreas(missionId: number, storyCompleted: boolean): AreaId[] {
   if (storyCompleted) return [...ALL_AREAS];
-  const unlocked: AreaId[] = ['village_centre'];
-  if (missionId >= 2) unlocked.push('riverbank');
+  const unlocked: AreaId[] = ['village_centre', 'market_quarter'];
+  if (missionId >= 2) {
+    unlocked.push('riverbank', 'west_orchard');
+  }
   if (missionId >= 3) {
-    unlocked.push('water_station');
-    unlocked.push('forest_trail');
+    unlocked.push('water_station', 'forest_trail');
   }
   if (missionId >= 6) unlocked.push('hilltop_reservoir');
   return unlocked;
@@ -176,14 +179,22 @@ function validateSaveData(raw: unknown): GameSaveData | null {
       ? d.unlockedAreas
       : computeUnlockedAreas(d.currentMissionId, !!d.storyCompleted);
 
+  const mergedAchievements = base.achievements.map((template) => {
+    const saved = Array.isArray(d.achievements)
+      ? d.achievements.find((sa) => sa.id === template.id)
+      : undefined;
+    return saved ? { ...template, unlocked: !!saved.unlocked } : template;
+  });
+
   return {
     ...base,
     ...d,
     version: SAVE_VERSION,
     gameMode: d.gameMode || 'story',
     currentChapter: derivedChapter,
-    unlockedAreas: Array.from(new Set(['village_centre', ...derivedUnlocked])),
+    unlockedAreas: Array.from(new Set(['village_centre', 'market_quarter', ...derivedUnlocked])),
     missions: mergedMissions,
+    achievements: mergedAchievements,
     playerChoices: Array.isArray(d.playerChoices) ? d.playerChoices : [],
     discoveries: Array.isArray(d.discoveries) ? d.discoveries : [],
     settings: {
@@ -497,6 +508,12 @@ export default function App() {
         const npc = target.npc;
         setActiveNPC(npc);
         setGameState('dialogue');
+        if (npc.storyUnlock) {
+          recordDiscovery(npc.storyUnlock);
+          if (saveDataRef.current.discoveries.length + 1 >= 6) {
+            unlockAchievement('village_chronicler');
+          }
+        }
         if (npc.objectiveOnTalk) {
           completeObjectives([npc.objectiveOnTalk], (prev) => ({
             talkedNpcIds: Array.from(new Set([...prev.talkedNpcIds, npc.id])),
@@ -517,6 +534,25 @@ export default function App() {
 
       if (obj.type === 'noticeboard' && obj.noteContent) {
         completeObjectives(['sq1_1']);
+        showNotice(obj.noteContent.text);
+        return;
+      }
+
+      if (obj.type === 'lore_plaque' && obj.noteContent) {
+        completeObjectives(['sq5_1']);
+        recordDiscovery(
+          {
+            id: 'story_founders_plaque',
+            title: obj.noteContent.title,
+            speaker: 'Aqualand Monument',
+            category: 'village_story',
+            detail: obj.noteContent.text,
+          },
+          1,
+        );
+        if (cur.discoveries.length + 1 >= 6) {
+          unlockAchievement('village_chronicler');
+        }
         showNotice(obj.noteContent.text);
         return;
       }
@@ -574,24 +610,36 @@ export default function App() {
               fullText: obj.noteContent!.text,
             },
           ];
-          const foundAllNotes =
+          const foundRiverAndForest =
             nextCollected.includes('note_river') && nextCollected.includes('note_forest');
+          const foundWorkshopAndMarket =
+            nextCollected.includes('note_workshop') && nextCollected.includes('note_market');
           return {
             ...prev,
             collectedIds: nextCollected,
             collectiblesFoundCount: prev.collectiblesFoundCount + 1,
             restorationPoints: prev.restorationPoints + 60,
             inventory: nextInv,
-            missions: prev.missions.map((m) =>
-              m.id === 101 && foundAllNotes
-                ? {
-                    ...m,
-                    objectives: m.objectives.map((o) =>
-                      o.id === 'sq1_2' ? { ...o, completed: true } : o,
-                    ),
-                  }
-                : m,
-            ),
+            missions: prev.missions.map((m) => {
+              if (m.id === 101 && foundRiverAndForest) {
+                return {
+                  ...m,
+                  objectives: m.objectives.map((o) =>
+                    o.id === 'sq1_2' ? { ...o, completed: true } : o,
+                  ),
+                };
+              }
+              if (m.id === 106 && foundWorkshopAndMarket) {
+                return {
+                  ...m,
+                  objectives: m.objectives.map((o) =>
+                    o.id === 'sq6_2' ? { ...o, completed: true } : o,
+                  ),
+                  completed: m.objectives.every((o) => o.id === 'sq6_2' || o.completed),
+                };
+              }
+              return m;
+            }),
           };
         });
         if (obj.id === 'note_river') {
@@ -612,11 +660,32 @@ export default function App() {
               'Found Page 3 along the Forest Trail explaining the forgotten underground valve alignment and Hilltop Reservoir gravity balance.',
           }, 2);
         }
+        if (obj.id === 'note_workshop') {
+          recordDiscovery({
+            id: 'disc_workshop_notes',
+            title: 'The Founding Blueprint (Page 4)',
+            speaker: 'Grandfather Kunle',
+            category: 'village_story',
+            detail:
+              'Recovered inside Grandfather Kunle’s West Bank workshop—a personal letter reminding Tobi that neighborly trust holds every pipe together.',
+          }, 2);
+        }
+        if (obj.id === 'note_market') {
+          recordDiscovery({
+            id: 'disc_market_notes',
+            title: 'Dry Season Contingency Plan (Page 5)',
+            detail:
+              'Found at Oja Market Quarter detailing how the deep Market Borehole and School Rainwater Cistern protect Aqualand during Harmattan droughts.',
+          }, 1);
+        }
         if (
           cur.collectedIds.includes('note_river') ||
           cur.collectedIds.includes('note_forest')
         ) {
           unlockAchievement('explorer');
+        }
+        if (cur.discoveries.length + 1 >= 6) {
+          unlockAchievement('village_chronicler');
         }
         showNotice(`Collected ${obj.noteContent.title}! Read it in Inventory.`);
         return;
@@ -731,9 +800,17 @@ export default function App() {
           setCurrentTarget(tick.target);
 
           const cur = saveDataRef.current;
+          if (!cur.unlockedAreas.includes(tick.area)) {
+            updateGameData((prev) => ({
+              ...prev,
+              unlockedAreas: Array.from(new Set([...prev.unlockedAreas, tick.area])),
+            }));
+          }
+
           if (cur.gameMode === 'story') {
             const areaObjMap: Partial<Record<AreaId, string[]>> = {
               village_centre: cur.currentMissionId >= 7 ? ['m1_1', 'm7_1'] : ['m1_1'],
+              market_quarter: ['sq3_1'],
               riverbank: ['m2_1'],
               water_station: ['m3_1'],
               forest_trail: ['m5_1'],
@@ -838,15 +915,21 @@ export default function App() {
       filter_station: 'm4_3',
       valve_forest: 'm5_3',
       reservoir_main: 'm6_2',
+      well_village: 'sq5_3',
+      borehole_market: 'sq3_3',
+      cistern_clinic: 'sq4_3',
     };
 
     const objToComplete = objectiveByObject[id];
     completeObjectives(objToComplete ? [objToComplete] : [], (prev) => {
       const nextRepaired = Array.from(new Set([...prev.repairedObjectIds, id]));
       const nextPuzzles = prev.puzzlesSolvedCount + 1;
-      const isPipe = activePuzzleObj.type === 'pipe' || activePuzzleObj.type === 'tap';
-      const supplyGain = id === 'reservoir_main' ? 16 : 11;
-      const qualityGain = id === 'filter_station' ? 30 : 7;
+      const isPipe =
+        activePuzzleObj.type === 'pipe' ||
+        activePuzzleObj.type === 'tap' ||
+        activePuzzleObj.type === 'well';
+      const supplyGain = id === 'reservoir_main' ? 16 : 9;
+      const qualityGain = id === 'filter_station' ? 28 : id === 'cistern_clinic' ? 10 : 6;
       const leakDrop = id === 'pipe_river' ? 95 : id === 'tap_village' ? 35 : 15;
 
       return {
@@ -856,11 +939,11 @@ export default function App() {
         restorationPoints: prev.restorationPoints + 160,
         waterSim: {
           ...prev.waterSim,
-          communitySupplyPct: Math.min(95, prev.waterSim.communitySupplyPct + supplyGain),
-          waterQualityPct: Math.min(95, prev.waterSim.waterQualityPct + qualityGain),
-          reservoirStoredLiters: Math.min(9200, prev.waterSim.reservoirStoredLiters + 1100),
+          communitySupplyPct: Math.min(98, prev.waterSim.communitySupplyPct + supplyGain),
+          waterQualityPct: Math.min(98, prev.waterSim.waterQualityPct + qualityGain),
+          reservoirStoredLiters: Math.min(9500, prev.waterSim.reservoirStoredLiters + 950),
           leakLossPerMin: Math.max(0, prev.waterSim.leakLossPerMin - leakDrop),
-          flowRestoredPerMin: prev.waterSim.flowRestoredPerMin + 60,
+          flowRestoredPerMin: prev.waterSim.flowRestoredPerMin + 55,
         },
       };
     });
@@ -898,12 +981,44 @@ export default function App() {
         2,
       );
     }
+    if (id === 'borehole_market') {
+      recordDiscovery(
+        {
+          id: 'disc_market_borehole',
+          title: 'Oja Market Deep Borehole Restored',
+          speaker: 'Oja Market Guild',
+          category: 'village_story',
+          detail:
+            'With Emeka’s forged gaskets and calibrated pressure, clean water rushes again at the market wellhead, freeing traders from costly bottled carts.',
+        },
+        1,
+      );
+    }
+    if (id === 'cistern_clinic') {
+      recordDiscovery(
+        {
+          id: 'disc_clinic_cistern',
+          title: 'School & Clinic Cistern Flowing Clean',
+          speaker: 'Nurse Funke & Headmaster Bello',
+          category: 'village_story',
+          detail:
+            'Filtered rainwater now fills the West Bank courtyard cistern, letting pupils attend morning classes instead of walking kilometers for buckets.',
+        },
+        2,
+      );
+    }
 
     unlockAchievement('first_repair');
     if (id === 'pipe_river') unlockAchievement('water_guardian');
     if (id === 'filter_station') unlockAchievement('clean_water');
     if (saveDataRef.current.repairedObjectIds.length + 1 >= 6) {
       unlockAchievement('puzzle_master');
+    }
+    const sideCompletedCount = saveDataRef.current.missions.filter(
+      (m) => m.isSideQuest && m.completed,
+    ).length;
+    if (sideCompletedCount >= 3) {
+      unlockAchievement('community_pillar');
     }
 
     showNotice(`${activePuzzleObj.name} repaired! Aqualand water flow improved.`);
@@ -1081,7 +1196,7 @@ export default function App() {
     setSessionActive(true);
     setGameState('playing');
     showNotice(
-      `Free Exploration: ${freeBase.unlockedAreas.length}/5 Aqualand regions unlocked.`,
+      `Free Exploration: ${freeBase.unlockedAreas.length}/7 Aqualand districts ready to explore.`,
     );
   };
 

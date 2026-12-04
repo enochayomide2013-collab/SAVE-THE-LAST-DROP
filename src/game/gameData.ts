@@ -251,6 +251,69 @@ export const INITIAL_MISSIONS: Mission[] = [
     rewardPoints: 140,
     isSideQuest: true,
   },
+  {
+    id: 103,
+    chapter: 1,
+    title: 'Side Quest: Oja Market Revival',
+    description:
+      'Visit the expanded Oja Market Quarter to the east, speak with Blacksmith Emeka, and repair the jammed Market Borehole Pump.',
+    area: 'market_quarter',
+    objectives: [
+      { id: 'sq3_1', text: 'Explore the Oja Market Quarter east of the square', completed: false },
+      { id: 'sq3_2', text: 'Speak with Master Blacksmith Emeka at his forge', completed: false },
+      { id: 'sq3_3', text: 'Repair the Oja Market Borehole Pump', completed: false },
+    ],
+    completed: false,
+    rewardPoints: 200,
+    isSideQuest: true,
+  },
+  {
+    id: 104,
+    chapter: 2,
+    title: 'Side Quest: Water for Classroom & Clinic',
+    description:
+      'Cross the wooden bridge west into the School & Orchard district, meet Nurse Funke and Headmaster Bello, and restore the Courtyard Rainwater Cistern.',
+    area: 'west_orchard',
+    objectives: [
+      { id: 'sq4_1', text: 'Speak with Community Nurse Funke at the Health Post', completed: false },
+      { id: 'sq4_2', text: 'Speak with Headmaster Bello outside the Primary School', completed: false },
+      { id: 'sq4_3', text: 'Restore the Clinic & School Rainwater Cistern', completed: false },
+    ],
+    completed: false,
+    rewardPoints: 220,
+    isSideQuest: true,
+  },
+  {
+    id: 105,
+    chapter: 1,
+    title: 'Side Quest: Chronicles of Aqualand',
+    description:
+      'Gather the oral history of Aqualand by inspecting the Founders Plaque, speaking with Village Historian Pa Bayo, and restoring the Heritage Stone Well.',
+    area: 'village_centre',
+    objectives: [
+      { id: 'sq5_1', text: 'Read the Aqualand Founders Plaque in Village Centre', completed: false },
+      { id: 'sq5_2', text: 'Listen to Historian Pa Bayo at the Palaver Pavilion', completed: false },
+      { id: 'sq5_3', text: 'Repair the Heritage Stone Well mechanism', completed: false },
+    ],
+    completed: false,
+    rewardPoints: 190,
+    isSideQuest: true,
+  },
+  {
+    id: 106,
+    chapter: 2,
+    title: 'Side Quest: Grandfather’s Lost Workshop',
+    description:
+      'Meet orchard keeper Amina across the river and recover Grandfather Kunle’s lost workshop and market ledger pages.',
+    area: 'west_orchard',
+    objectives: [
+      { id: 'sq6_1', text: 'Speak with Orchard Grower Amina west of the river', completed: false },
+      { id: 'sq6_2', text: "Collect Grandfather's Notebook Page 4 & Page 5", completed: false },
+    ],
+    completed: false,
+    rewardPoints: 210,
+    isSideQuest: true,
+  },
 ];
 
 export const NPCS: NPCData[] = [
@@ -304,6 +367,14 @@ export const NPCS: NPCData[] = [
     ],
     questIdToCheck: 1,
     objectiveOnTalk: 'm1_2',
+    storyUnlock: {
+      id: 'story_elder_origins',
+      title: 'The Promise of Omi-Ayo',
+      speaker: 'Elder Adebayo',
+      category: 'village_story',
+      detail:
+        'Forty years ago, Aqualand was called Omi-Ayo—"Water of Joy." Elder Adebayo recalls how your grandfather Kunle laid the first gravity pipes by hand with songs echoing across the square.',
+    },
   },
   {
     id: 'shopkeeper_ngozi',
@@ -356,6 +427,14 @@ export const NPCS: NPCData[] = [
       },
     ],
     objectiveOnTalk: 'sq2_1',
+    storyUnlock: {
+      id: 'story_market_guild',
+      title: 'The Market Women’s Water Vigil',
+      speaker: 'Mama Ngozi',
+      category: 'village_story',
+      detail:
+        'During the driest season, Mama Ngozi and the market traders pooled their daily earnings to buy clean jerrycans for elderly neighbors living alone along the north road.',
+    },
   },
   {
     id: 'student_kemi',
@@ -368,8 +447,17 @@ export const NPCS: NPCData[] = [
     dialogueSequence: [
       'Hello Tobi! Our science teacher asked us to keep a notebook on how much water the village loses every day.',
       'When it rains, the hilltop reservoir fills up—but without working valves and clean filters, we cannot store it safely.',
+      'If you cross the wooden bridge west later, Headmaster Bello and Nurse Funke are trying to fix the school rainwater tank too!',
     ],
     objectiveOnTalk: 'opt_1',
+    storyUnlock: {
+      id: 'story_kemi_ledger',
+      title: 'Kemi’s Raindrop Calculations',
+      speaker: 'Kemi',
+      category: 'village_story',
+      detail:
+        'Kemi measured every dripping tap in Aqualand for her school science project, calculating that sealing two broken valves saves enough water to fill forty classroom drinking drums daily.',
+    },
   },
   {
     id: 'farmer_musa',
@@ -387,6 +475,14 @@ export const NPCS: NPCData[] = [
     ],
     questIdToCheck: 2,
     objectiveOnTalk: 'm2_2',
+    storyUnlock: {
+      id: 'story_musa_harvest',
+      title: 'Seeds Waiting for Rain',
+      speaker: 'Farmer Musa',
+      category: 'village_story',
+      detail:
+        'Farmer Musa’s father built the first timber bridge across the Aqualand stream so cassava and tomato harvests could reach Oja Market before sunrise.',
+    },
   },
   {
     id: 'technician_chioma',
@@ -438,6 +534,14 @@ export const NPCS: NPCData[] = [
     ],
     questIdToCheck: 3,
     objectiveOnTalk: 'm3_2',
+    storyUnlock: {
+      id: 'story_chioma_vigil',
+      title: 'Night Shift at the Pump House',
+      speaker: 'Technician Chioma',
+      category: 'village_story',
+      detail:
+        'Chioma stayed behind after the regional maintenance crew left, keeping Grandfather Kunle’s pressure logs dry inside an oilskin satchel so Aqualand would never lose the station blueprint.',
+    },
   },
   {
     id: 'volunteer_chidi',
@@ -470,6 +574,237 @@ export const NPCS: NPCData[] = [
       },
     ],
     objectiveOnTalk: 'opt_3',
+    storyUnlock: {
+      id: 'story_forest_spring',
+      title: 'The Whispering Forest Spring',
+      speaker: 'Volunteer Chidi',
+      category: 'village_story',
+      detail:
+        'Chidi discovered the mossy stone markers of the southern bypass line while planting neem saplings to shield Aqualand’s watershed from dry harmattan winds.',
+    },
+  },
+  {
+    id: 'pa_bayo',
+    name: 'Pa Bayo',
+    title: 'Village Historian',
+    area: 'market_quarter',
+    position: [22, 0, 9],
+    shirtColor: 0x7c2d12,
+    hatColor: 0xfef3c7,
+    skinColor: 0x4b2e1b,
+    dialogueSequence: [
+      'Come sit by the Palaver Pavilion, young Tobi! Do you remember how the elders used to tell stories beneath the acacia shade while clean water sang in the stone channels?',
+      'Your grandfather Kunle taught us that water engineering is not only metal and cement—it is a covenant between neighbors so no household goes thirsty.',
+      'People still gather here at Oja Market every evening. Should we preserve the old Heritage Stone Well as a living monument alongside the modern pipes?',
+    ],
+    choices: [
+      {
+        id: 'bayo_preserve',
+        label: 'Restore the Heritage Stone Well as a protected backup & gathering monument.',
+        reply:
+          'May your hands never tire, Tobi! Preserving our heritage well gives Aqualand both pride and emergency groundwater resilience.',
+        completeObjectiveId: 'sq5_2',
+        recordChoice: {
+          choiceId: 'heritage_well_choice',
+          title: 'Heritage Stone Well Restoration',
+          selectedOption: 'Protected Heritage Backup Well',
+          impactSummary: '+80 Restoration Score, +4% Supply, +4% Quality',
+          scoreDelta: 80,
+          supplyDelta: 4,
+          qualityDelta: 4,
+        },
+      },
+      {
+        id: 'bayo_modernize',
+        label: 'Convert the wellhead into a sealed high-pressure booster node.',
+        reply:
+          'Bold engineering, just as your grandfather dreamed! Every drop pumped cleanly counts toward tomorrow.',
+        completeObjectiveId: 'sq5_2',
+        recordChoice: {
+          choiceId: 'heritage_well_choice',
+          title: 'Heritage Stone Well Restoration',
+          selectedOption: 'Converted to Sealed Pressure Booster',
+          impactSummary: '+70 Restoration Score, +7% Supply',
+          scoreDelta: 70,
+          supplyDelta: 7,
+          qualityDelta: 1,
+        },
+      },
+    ],
+    objectiveOnTalk: 'sq5_2',
+    storyUnlock: {
+      id: 'story_pa_bayo_song',
+      title: 'The Song of the Rainmakers',
+      speaker: 'Pa Bayo',
+      category: 'village_story',
+      detail:
+        'Pa Bayo remembers the first rainy season after the Hilltop Reservoir opened in 1984: children danced around the square tap while potters filled tall terracotta jars to celebrate.',
+    },
+  },
+  {
+    id: 'blacksmith_emeka',
+    name: 'Master Emeka',
+    title: 'Blacksmith & Pipefitter',
+    area: 'market_quarter',
+    position: [36, 0, 5],
+    shirtColor: 0x334155,
+    hatColor: 0xb45309,
+    skinColor: 0x573620,
+    dialogueSequence: [
+      'Aha! Kunle’s grandson! Hear that hammer? I have been forging iron collars and brass flanges since before sunrise.',
+      'Our Oja Market Borehole seized up three harvests ago when silt jammed the lower pump shaft. Market traders carry water from half a kilometer away!',
+      'I forged heavy-duty gaskets for you. Before you head over to fix the borehole, tell me: should I start training the village apprentices on pipe repair?',
+    ],
+    choices: [
+      {
+        id: 'emeka_train',
+        label: 'Yes — train local apprentices so Aqualand can maintain its own pipes!',
+        reply:
+          'Now that is true engineering leadership! Take these forged brass connectors—I will call the youths to the forge this afternoon.',
+        grantItemId: 'pipe_connector',
+        completeObjectiveId: 'sq3_2',
+        recordChoice: {
+          choiceId: 'apprentice_guild',
+          title: 'Village Pipefitter Apprenticeship',
+          selectedOption: 'Founded Local Maintenance Guild',
+          impactSummary: '+95 Restoration Score, +5% Supply, +5% Quality',
+          scoreDelta: 95,
+          supplyDelta: 5,
+          qualityDelta: 5,
+        },
+      },
+      {
+        id: 'emeka_parts',
+        label: 'Focus the forge entirely on emergency pipe sleeves for this week.',
+        reply:
+          'Fair enough—getting every pipe sealed fast is urgent business. Take these extra fittings and wake up that market borehole!',
+        grantItemId: 'pipe_connector',
+        completeObjectiveId: 'sq3_2',
+        recordChoice: {
+          choiceId: 'apprentice_guild',
+          title: 'Village Pipefitter Apprenticeship',
+          selectedOption: 'Emergency Sleeve Production Rush',
+          impactSummary: '+60 Restoration Score, +8% Supply',
+          scoreDelta: 60,
+          supplyDelta: 8,
+          qualityDelta: 0,
+        },
+      },
+    ],
+    objectiveOnTalk: 'sq3_2',
+    storyUnlock: {
+      id: 'story_emeka_forge',
+      title: 'Sparks at the Market Forge',
+      speaker: 'Master Emeka',
+      category: 'village_story',
+      detail:
+        'Before machine workshops arrived in the district, Master Emeka hand-brazed copper elbows alongside Grandfather Kunle to keep Aqualand’s borehole turning.',
+    },
+  },
+  {
+    id: 'nurse_funke',
+    name: 'Nurse Funke',
+    title: 'Health Post Nurse',
+    area: 'west_orchard',
+    position: [-50, 0, -5],
+    shirtColor: 0xe2e8f0,
+    hatColor: 0x0f766e,
+    skinColor: 0x623d23,
+    dialogueSequence: [
+      'Thank goodness you crossed the bridge, Tobi. Welcome to the West Bank Health Post.',
+      'Ever since the river water clouded and our courtyard rainwater cistern clogged, mothers have had to boil every single cup of water twice for infants and patients.',
+      'The courtyard cistern sits right between the clinic and the primary school. If you clear and restore its filtration stages, children and elders here will drink safely again!',
+    ],
+    objectiveOnTalk: 'sq4_1',
+    storyUnlock: {
+      id: 'story_clinic_watch',
+      title: 'Lanterns at the Health Post',
+      speaker: 'Nurse Funke',
+      category: 'village_story',
+      detail:
+        'Nurse Funke keeps a hand-painted chart showing how clean water cuts clinic fevers in half—proving that a sound pipe saves more lives than medicine alone.',
+    },
+  },
+  {
+    id: 'headmaster_bello',
+    name: 'Headmaster Bello',
+    title: 'Primary School Headmaster',
+    area: 'west_orchard',
+    position: [-56, 0, 11],
+    shirtColor: 0x1e3a8a,
+    skinColor: 0x56351f,
+    dialogueSequence: [
+      'Welcome to Aqualand Primary School, Tobi! Your grandfather Kunle used to visit every Friday to draw water wheels on our chalkboard.',
+      'Right now our pupils spend the first hour of morning sunlight walking to distant wells instead of reading.',
+      'Once the courtyard cistern runs clean again, how should we involve the students?',
+    ],
+    choices: [
+      {
+        id: 'bello_club',
+        label: 'Start a Student Water Conservation Club & rain-harvesting garden.',
+        reply:
+          'Wonderful! Kemi and her classmates are already eager to lead it. Aqualand’s future stewards are right in those classrooms!',
+        completeObjectiveId: 'sq4_2',
+        recordChoice: {
+          choiceId: 'school_water_program',
+          title: 'School Water Stewardship',
+          selectedOption: 'Student Conservation Club & Garden',
+          impactSummary: '+90 Restoration Score, +7% Water Quality',
+          scoreDelta: 90,
+          supplyDelta: 3,
+          qualityDelta: 7,
+        },
+      },
+      {
+        id: 'bello_storage',
+        label: 'Dedicate the courtyard solely to emergency drinking storage.',
+        reply:
+          'Practical and safe. Keeping clean reserve jars ready for dry afternoons gives every parent peace of mind.',
+        completeObjectiveId: 'sq4_2',
+        recordChoice: {
+          choiceId: 'school_water_program',
+          title: 'School Water Stewardship',
+          selectedOption: 'Dedicated Drinking Reserve Storage',
+          impactSummary: '+65 Restoration Score, +6% Supply',
+          scoreDelta: 65,
+          supplyDelta: 6,
+          qualityDelta: 3,
+        },
+      },
+    ],
+    objectiveOnTalk: 'sq4_2',
+    storyUnlock: {
+      id: 'story_schoolhouse_bell',
+      title: 'Chalkboards & Copper Valves',
+      speaker: 'Headmaster Bello',
+      category: 'village_story',
+      detail:
+        'Headmaster Bello still keeps a brass pressure gauge donated by Grandfather Kunle on the school desk to teach fractions and hydraulics to every graduating class.',
+    },
+  },
+  {
+    id: 'orchard_amina',
+    name: 'Amina',
+    title: 'Orchard Grower',
+    area: 'west_orchard',
+    position: [-46, 0, 19],
+    shirtColor: 0x047857,
+    hatColor: 0xeab308,
+    skinColor: 0x674126,
+    dialogueSequence: [
+      'Salaam, Tobi! Smell those mango blossoms along the west bank? With a bit more clean flow from the river and cistern, these orchards can feed the whole district.',
+      'Before your grandfather retired, he kept an old stone workshop tucked behind the school lane to the north-west. I spotted an old yellow notebook page glinting near its porch!',
+      'There is also another lost ledger page over in the southern corner of Oja Market Quarter if you have not picked it up yet.',
+    ],
+    objectiveOnTalk: 'sq6_1',
+    storyUnlock: {
+      id: 'story_west_orchard',
+      title: 'The Mango Grove & Old Workshop',
+      speaker: 'Orchard Grower Amina',
+      category: 'village_story',
+      detail:
+        'Amina grafted twenty drought-hardy mango and citrus saplings fed by greywater terraces designed in Grandfather Kunle’s old riverside workshop.',
+    },
   },
 ];
 
@@ -603,6 +938,78 @@ export const INTERACTIVE_OBJECTS: InteractiveObject[] = [
     prompt: 'Press E to balance Hilltop Reservoir Distribution',
     puzzleType: 'reservoir_dist',
   },
+  {
+    id: 'plaque_square',
+    name: 'Aqualand Founders Plaque',
+    type: 'lore_plaque',
+    area: 'village_centre',
+    position: [-8.5, 0, 5.5],
+    status: 'working',
+    prompt: 'Press E to read Aqualand Founders Plaque',
+    noteContent: {
+      id: 'founders_plaque',
+      title: 'Aqualand Founders Plaque (1984)',
+      text: 'ERECTED IN GRATITUDE TO ENGINEER KUNLE & THE BUILDERS OF OMI-AYO (AQUALAND): "A village does not grow tall on wealth alone, but on the clean water shared freely at its center. Guard the riverbank, tend the hilltop tanks, and teach every child to save the last drop."',
+    },
+  },
+  {
+    id: 'well_village',
+    name: 'Heritage Stone Well',
+    type: 'well',
+    area: 'village_centre',
+    position: [8.5, 0, 6.5],
+    status: 'damaged',
+    prompt: 'Press E to repair Heritage Stone Well mechanism',
+    puzzleType: 'pipe_connect',
+  },
+  {
+    id: 'borehole_market',
+    name: 'Oja Market Borehole Pump',
+    type: 'pump',
+    area: 'market_quarter',
+    position: [31, 0, 16],
+    status: 'damaged',
+    prompt: 'Press E to calibrate Oja Market Borehole Pump',
+    puzzleType: 'pump_calibrate',
+  },
+  {
+    id: 'note_market',
+    name: "Grandfather's Notebook (Page 5)",
+    type: 'notebook',
+    area: 'market_quarter',
+    position: [43, 0, 21],
+    status: 'working',
+    prompt: "Press E to collect Grandfather's Notebook Page 5",
+    noteContent: {
+      id: 'notebook_page_5',
+      title: "Grandfather's Notebook (Page 5)",
+      text: 'Entry 5 — Dry Season Contingency: When Harmattan winds lower the river level, Oja Market’s deep borehole and the School Rainwater Cistern serve as Aqualand’s twin shields. Never let either seal dry out.',
+    },
+  },
+  {
+    id: 'cistern_clinic',
+    name: 'Clinic & School Rainwater Cistern',
+    type: 'tank',
+    area: 'west_orchard',
+    position: [-52, 0, 2],
+    status: 'damaged',
+    prompt: 'Press E to restore Clinic & School Rainwater Cistern',
+    puzzleType: 'water_filter',
+  },
+  {
+    id: 'note_workshop',
+    name: "Grandfather's Notebook (Page 4)",
+    type: 'notebook',
+    area: 'west_orchard',
+    position: [-63, 0, -14],
+    status: 'working',
+    prompt: "Press E to collect Grandfather's Notebook Page 4",
+    noteContent: {
+      id: 'notebook_page_4',
+      title: "Grandfather's Notebook (Page 4)",
+      text: 'Entry 4 — The Founding Blueprint (To Young Tobi): If you ever read this in my old West Bank workshop, know that the strongest pipe in Aqualand is the bond between our neighbours—from Emeka’s forge to Nurse Funke’s clinic.',
+    },
+  },
 ];
 
 export const INITIAL_ACHIEVEMENTS: Achievement[] = [
@@ -630,16 +1037,30 @@ export const INITIAL_ACHIEVEMENTS: Achievement[] = [
   {
     id: 'explorer',
     title: 'Explorer',
-    description: "Discover all hidden pages of Grandfather's engineering notebook.",
+    description: "Discover hidden pages of Grandfather's engineering notebook.",
     unlocked: false,
     icon: '📖',
   },
   {
     id: 'puzzle_master',
     title: 'Puzzle Master',
-    description: 'Complete all five engineering puzzle challenges.',
+    description: 'Complete six or more engineering repair challenges.',
     unlocked: false,
     icon: '🧩',
+  },
+  {
+    id: 'community_pillar',
+    title: 'Community Pillar',
+    description: 'Complete at least four village side quests across Aqualand.',
+    unlocked: false,
+    icon: '🤝',
+  },
+  {
+    id: 'village_chronicler',
+    title: 'Village Chronicler',
+    description: 'Collect at least six Village Stories and Grandfather Notebook discoveries.',
+    unlocked: false,
+    icon: '📜',
   },
   {
     id: 'village_hero',

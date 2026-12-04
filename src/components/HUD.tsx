@@ -113,8 +113,12 @@ export const HUD: React.FC<HUDProps> = ({
     switch (area) {
       case 'village_centre':
         return 'Village Centre';
+      case 'market_quarter':
+        return 'Oja Market Quarter';
       case 'riverbank':
         return 'Riverbank';
+      case 'west_orchard':
+        return 'West Bank School & Orchard';
       case 'water_station':
         return 'Water Treatment Station';
       case 'forest_trail':

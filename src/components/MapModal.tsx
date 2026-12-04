@@ -30,26 +30,44 @@ const REGIONS: {
     desc: 'Elevated water tower & final distribution valve console.',
     unlockHint: 'Unlocks in Chapter 3',
     spawn: [0, -56],
-    mapX: 50,
-    mapY: 16,
+    mapX: 52,
+    mapY: 14,
+  },
+  {
+    id: 'west_orchard',
+    name: 'School & Orchard',
+    desc: 'West bank Primary School, Nurse Funke Clinic, Rainwater Cistern & Workshop.',
+    unlockHint: 'Unlocks in Chapter 1 (Cross Bridge)',
+    spawn: [-53, 5],
+    mapX: 13,
+    mapY: 50,
   },
   {
     id: 'riverbank',
     name: 'Riverbank',
-    desc: 'Flowing river, wooden bridge, sample point, & burst feeder pipe.',
+    desc: 'Flowing river, wooden bridge, sample point, farm plots & burst pipe.',
     unlockHint: 'Unlocks in Chapter 1 (Mission 2)',
     spawn: [-20, 4],
-    mapX: 20,
+    mapX: 31,
     mapY: 50,
   },
   {
     id: 'village_centre',
     name: 'Village Centre',
-    desc: 'Community square, Elder Adebayo, shops, noticeboard, & public tap.',
+    desc: 'Community square, Elder Adebayo, Founders Plaque, Heritage Well & tap.',
     unlockHint: 'Always unlocked',
     spawn: [0, 4],
-    mapX: 50,
+    mapX: 52,
     mapY: 50,
+  },
+  {
+    id: 'market_quarter',
+    name: 'Oja Market Quarter',
+    desc: 'Market stalls, Blacksmith Emeka forge, Pa Bayo Pavilion & Market Borehole.',
+    unlockHint: 'Always unlocked',
+    spawn: [29, 10],
+    mapX: 82,
+    mapY: 58,
   },
   {
     id: 'water_station',
@@ -57,8 +75,8 @@ const REGIONS: {
     desc: 'Main distribution pump, Technician Chioma, & multi-stage filtration.',
     unlockHint: 'Unlocks in Chapter 2',
     spawn: [16, -15],
-    mapX: 80,
-    mapY: 36,
+    mapX: 78,
+    mapY: 32,
   },
   {
     id: 'forest_trail',
@@ -66,8 +84,8 @@ const REGIONS: {
     desc: 'Dense acacia grove, hidden notebook page, & underground valve chamber.',
     unlockHint: 'Unlocks in Chapter 2',
     spawn: [0, 22],
-    mapX: 50,
-    mapY: 82,
+    mapX: 52,
+    mapY: 84,
   },
 ];
 
@@ -79,9 +97,9 @@ export const MapModal: React.FC<MapModalProps> = ({
   onFastTravel,
   onClose,
 }) => {
-  // Map world coordinates [-45..45] x [-75..45] onto 0..100%
-  const dotLeft = Math.max(6, Math.min(94, ((playerPos[0] + 45) / 90) * 100));
-  const dotTop = Math.max(6, Math.min(94, ((playerPos[2] + 75) / 120) * 100));
+  // Map world coordinates [-75..60] x [-78..55] onto 0..100%
+  const dotLeft = Math.max(5, Math.min(95, ((playerPos[0] + 75) / 135) * 100));
+  const dotTop = Math.max(5, Math.min(95, ((playerPos[2] + 78) / 133) * 100));
 
   return (
     <div className="absolute inset-0 bg-slate-950/90 flex items-center justify-center z-50 p-4 select-none">
@@ -115,10 +133,10 @@ export const MapModal: React.FC<MapModalProps> = ({
           {/* Interactive Map Canvas */}
           <div className="relative h-72 md:h-auto min-h-[280px] rounded-xl border border-slate-700 bg-gradient-to-b from-emerald-950 via-teal-950 to-slate-900 overflow-hidden">
             {/* River ribbon */}
-            <div className="absolute left-[14%] top-0 bottom-0 w-5 bg-cyan-600/40 border-x border-cyan-400/30" />
+            <div className="absolute left-[26%] top-0 bottom-0 w-4 bg-cyan-600/40 border-x border-cyan-400/30" />
             {/* Cross roads */}
-            <div className="absolute left-[14%] right-[18%] top-[50%] h-2 bg-amber-800/60" />
-            <div className="absolute left-[49%] top-[16%] bottom-[16%] w-2 bg-amber-800/60" />
+            <div className="absolute left-[12%] right-[14%] top-[50%] h-2 bg-amber-800/60" />
+            <div className="absolute left-[51%] top-[14%] bottom-[16%] w-2 bg-amber-800/60" />
 
             {REGIONS.map((reg) => {
               const active = reg.id === currentArea;
@@ -132,7 +150,7 @@ export const MapModal: React.FC<MapModalProps> = ({
                     onFastTravel(reg.spawn[0], reg.spawn[1], reg.name);
                   }}
                   style={{ left: `${reg.mapX}%`, top: `${reg.mapY}%` }}
-                  className={`absolute -translate-x-1/2 -translate-y-1/2 px-2.5 py-1 rounded-lg border text-[11px] font-semibold shadow-lg transition-colors flex items-center space-x-1 ${
+                  className={`absolute -translate-x-1/2 -translate-y-1/2 px-2 py-1 rounded-lg border text-[10px] font-semibold shadow-lg transition-colors flex items-center space-x-1 whitespace-nowrap ${
                     !unlocked
                       ? 'bg-slate-950/90 border-slate-700 text-slate-500 cursor-not-allowed'
                       : active
@@ -218,7 +236,7 @@ export const MapModal: React.FC<MapModalProps> = ({
 
         <div className="pt-3 border-t border-slate-800 flex justify-between items-center text-xs text-slate-400">
           <span>
-            Unlocked Regions: {unlockedAreas.length}/5 &bull; X={playerPos[0].toFixed(1)}, Z=
+            Unlocked Regions: {unlockedAreas.length}/7 &bull; X={playerPos[0].toFixed(1)}, Z=
             {playerPos[2].toFixed(1)}
           </span>
           <button

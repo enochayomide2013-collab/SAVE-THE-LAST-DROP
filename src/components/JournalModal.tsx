@@ -32,8 +32,12 @@ export const JournalModal: React.FC<JournalModalProps> = ({
   playerChoices,
   onClose,
 }) => {
-  const [tab, setTab] = useState<'main' | 'side' | 'discoveries' | 'decisions'>('main');
+  const [tab, setTab] = useState<'main' | 'side' | 'stories' | 'discoveries' | 'decisions'>('main');
   const visibleMissions = missions.filter((m) => (tab === 'side' ? m.isSideQuest : !m.isSideQuest));
+  const mainList = missions.filter((m) => !m.isSideQuest);
+  const sideList = missions.filter((m) => m.isSideQuest);
+  const villageStories = discoveries.filter((d) => d.category === 'village_story');
+  const engineeringNotes = discoveries.filter((d) => d.category !== 'village_story');
 
   return (
     <div className="absolute inset-0 bg-slate-950/90 flex items-center justify-center z-50 p-4 select-none">
@@ -47,7 +51,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
               <h2 className="text-lg font-bold text-white">Engineering Story Journal</h2>
               <p className="text-xs text-teal-300 font-medium">
                 {gameMode === 'free_exploration'
-                  ? 'Free Exploration Mode — Campaign Records & Discoveries'
+                  ? 'Free Exploration Mode — Campaign Records & Village Chronicles'
                   : `${CHAPTERS[currentChapter].title} • ${CHAPTERS[currentChapter].subtitle}`}
               </p>
             </div>
@@ -75,7 +79,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
             }`}
           >
-            Main Story ({missions.filter((m) => !m.isSideQuest && m.completed).length}/7)
+            Main Story ({mainList.filter((m) => m.completed).length}/{mainList.length})
           </button>
           <button
             onClick={() => {
@@ -88,7 +92,20 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
             }`}
           >
-            Side Quests ({missions.filter((m) => m.isSideQuest && m.completed).length}/2)
+            Side Stories ({sideList.filter((m) => m.completed).length}/{sideList.length})
+          </button>
+          <button
+            onClick={() => {
+              soundManager.playClick();
+              setTab('stories');
+            }}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold ${
+              tab === 'stories'
+                ? 'bg-teal-600 text-white'
+                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+            }`}
+          >
+            Village Stories ({villageStories.length})
           </button>
           <button
             onClick={() => {
@@ -101,7 +118,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
             }`}
           >
-            Discoveries ({discoveries.length})
+            Discoveries ({engineeringNotes.length})
           </button>
           <button
             onClick={() => {
@@ -114,7 +131,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
             }`}
           >
-            Player Decisions ({playerChoices.length})
+            Decisions ({playerChoices.length})
           </button>
         </div>
 
@@ -138,7 +155,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                     <div className="flex items-center space-x-2">
                       <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-teal-900/60 text-teal-300 border border-teal-500/30">
                         {mission.isSideQuest
-                          ? `Ch. ${mission.chapter} Side Quest`
+                          ? `Ch. ${mission.chapter} Side Story`
                           : `Ch. ${mission.chapter} • Mission ${mission.id}`}
                       </span>
                       <h3 className="text-sm font-bold text-white">{mission.title}</h3>
@@ -198,14 +215,42 @@ export const JournalModal: React.FC<JournalModalProps> = ({
               );
             })}
 
-          {tab === 'discoveries' &&
-            (discoveries.length === 0 ? (
+          {tab === 'stories' &&
+            (villageStories.length === 0 ? (
               <div className="text-center py-10 text-slate-400 text-sm">
-                No major story discoveries recorded yet. Inspect damaged infrastructure and collect
-                Grandfather’s hidden notebook pages!
+                No village stories unlocked yet. Speak with Elder Adebayo, Pa Bayo, Blacksmith Emeka,
+                Nurse Funke, Headmaster Bello, and neighbors across Aqualand!
               </div>
             ) : (
-              discoveries.map((disc) => (
+              villageStories.map((st) => (
+                <div
+                  key={st.id}
+                  className="bg-slate-800/50 border border-amber-500/30 p-4 rounded-xl space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center space-x-2">
+                      <BookOpen className="w-4 h-4 text-amber-300" />
+                      <h3 className="text-sm font-bold text-white">{st.title}</h3>
+                    </div>
+                    {st.speaker && (
+                      <span className="text-[11px] font-semibold text-amber-300">
+                        Told by {st.speaker}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-200 leading-relaxed">{st.detail}</p>
+                </div>
+              ))
+            ))}
+
+          {tab === 'discoveries' &&
+            (engineeringNotes.length === 0 ? (
+              <div className="text-center py-10 text-slate-400 text-sm">
+                No major engineering discoveries recorded yet. Inspect damaged infrastructure and
+                collect Grandfather’s hidden notebook pages!
+              </div>
+            ) : (
+              engineeringNotes.map((disc) => (
                 <div
                   key={disc.id}
                   className="bg-slate-800/50 border border-cyan-500/30 p-4 rounded-xl space-y-1.5"
