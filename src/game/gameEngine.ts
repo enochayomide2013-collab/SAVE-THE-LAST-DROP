@@ -57,6 +57,7 @@ export interface EngineStateUpdate {
 export interface GameEngineCallbacks {
   onInteract: (target: InteractTarget) => void;
   onStateTick: (state: EngineStateUpdate) => void;
+  onRobberDefeated?: () => void;
 }
 
 interface Collider {
@@ -133,6 +134,7 @@ export class GameEngine {
   private colliders: Collider[] = [];
   private npcEntries: { mesh: THREE.Group; data: NPCData; basePos: THREE.Vector3 }[] = [];
   private objEntries: { mesh: THREE.Group; data: InteractiveObject }[] = [];
+  private robbers: { mesh: THREE.Group; pos: THREE.Vector3; vel: THREE.Vector3; defeated: boolean }[] = [];
   private riverMesh!: THREE.Mesh;
   private riverMat!: THREE.MeshStandardMaterial;
   private rainPoints!: THREE.Points;
@@ -671,6 +673,34 @@ export class GameEngine {
         this.scene.add(cleanPts);
       }
     }
+
+    // Spawn Armed Robbers for Bank & Market Heist Defense Mission
+    const robberCoords: [number, number][] = [
+      [2, -8],
+      [28, 12],
+      [-5, -18],
+    ];
+    for (const [rx, rz] of robberCoords) {
+      const g = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+      const maskMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.6 });
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.75, 0.34), bodyMat);
+      torso.position.y = 1.1;
+      torso.castShadow = true;
+      g.add(torso);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), maskMat);
+      head.position.y = 1.72;
+      g.add(head);
+      const ry = groundHeightAt(rx, rz);
+      g.position.set(rx, ry, rz);
+      this.scene.add(g);
+      this.robbers.push({
+        mesh: g,
+        pos: new THREE.Vector3(rx, ry, rz),
+        vel: new THREE.Vector3(),
+        defeated: false,
+      });
+    }
   }
 
   private createWaterParticles(color: number, count: number, x: number, z: number, startY: number): THREE.Points {
@@ -825,6 +855,56 @@ export class GameEngine {
     soundManager.playScanPulse();
   }
 
+  public triggerNuclearBlast(target: string) {
+    const targetCoords: Record<string, [number, number]> = {
+      'Village Centre Square': [0, -4],
+      'Oja Market Quarter': [32, 14],
+      'Savanna Wildlife Outpost': [70, 10],
+      'River Delta Wetlands': [-35, 85],
+      'Windmill Valley Power Station': [-60, -55],
+      'Hilltop Reservoir': [0, -64],
+    };
+    const [tx, tz] = targetCoords[target] || [0, 0];
+    const blastPos = new THREE.Vector3(tx, groundHeightAt(tx, tz), tz);
+
+    const blastGeo = new THREE.SphereGeometry(6, 24, 24);
+    const blastMat = new THREE.MeshBasicMaterial({
+      color: 0xff5500,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+    });
+    const blast = new THREE.Mesh(blastGeo, blastMat);
+    blast.position.copy(blastPos);
+    this.scene.add(blast);
+
+    this.camShake = 1.2;
+    soundManager.playSonicBurst(true);
+
+    let t = 0;
+    const animateBlast = () => {
+      t += 0.05;
+      const s = 1 + t * 12;
+      blast.scale.set(s, s * 1.5, s);
+      blast.position.y += t * 1.5;
+      blastMat.opacity = Math.max(0, 0.95 - t * 0.15);
+      if (t < 6) {
+        requestAnimationFrame(animateBlast);
+      } else {
+        this.scene.remove(blast);
+        blastGeo.dispose();
+        blastMat.dispose();
+      }
+    };
+    animateBlast();
+
+    for (const n of this.npcEntries) {
+      if (n.mesh.position.distanceTo(blastPos) < 35) {
+        n.mesh.position.y -= 5;
+      }
+    }
+  }
+
   public toggleMissionTrail(): boolean {
     this.missionTrailEnabled = !this.missionTrailEnabled;
     soundManager.playClick();
@@ -867,6 +947,17 @@ export class GameEngine {
     const kb = this.settings.keyBindings;
     if (e.code === kb.flashlight && !e.repeat) {
       this.toggleFlashlight();
+    } else if (e.code === 'KeyF' && !e.repeat) {
+      // Punch, kick & launch nearby armed robbers
+      for (const r of this.robbers) {
+        if (!r.defeated && r.mesh.position.distanceTo(this.tobiPos) < 3.2) {
+          r.defeated = true;
+          r.vel.set((Math.random() - 0.5) * 22, 18, (Math.random() - 0.5) * 22);
+          soundManager.playSuccess();
+          this.callbacks.onRobberDefeated?.();
+          break;
+        }
+      }
     } else if (e.code === kb.runToggle && !e.repeat) {
       this.toggleRunMode();
       soundManager.playClick();
@@ -1000,7 +1091,7 @@ export class GameEngine {
     const sprinting = wantsSprint && isMoving && !this.exhausted && this.stamina > 0;
     this.isCurrentlyRunning = sprinting || (this.turboActive && isMoving);
     const targetSpeed = this.turboActive
-      ? 56.0
+      ? 175.0
       : this.flightActive
       ? sprinting
         ? 18.0
@@ -1077,10 +1168,10 @@ export class GameEngine {
     this.tobi.root.position.copy(this.tobiPos);
     this.tobi.root.rotation.y = this.tobiRotY;
 
-    // Compute display speed in MPH (56 m/s turbo -> 677 MPH sonic speed)
+    // Compute display speed in MPH (up to 2,000 MPH Flash Turbo)
     const horizSpeed = Math.hypot(this.tobiVel.x, this.tobiVel.z);
     if (this.turboActive && horizSpeed > 1) {
-      this.speedMph = Math.min(677, Math.round((horizSpeed / 56.0) * 677));
+      this.speedMph = Math.min(2000, Math.round((horizSpeed / 175.0) * 2000));
     } else {
       this.speedMph = Math.round(horizSpeed * 2.237);
     }
@@ -1272,6 +1363,29 @@ export class GameEngine {
 
     // Ground contact shadow stays anchored on terrain underneath jump/flight
     this.tobi.contactShadow.position.y = groundY - this.tobiPos.y + 0.04;
+
+    // Update Robbers physics & Supersonic Turbo launch impact
+    for (const r of this.robbers) {
+      if (r.defeated) {
+        r.pos.addScaledVector(r.vel, dt);
+        r.vel.y -= 24 * dt;
+        const groundR = groundHeightAt(r.pos.x, r.pos.z);
+        if (r.pos.y <= groundR) {
+          r.pos.y = groundR;
+          r.vel.set(0, 0, 0);
+          r.mesh.rotation.z = Math.PI / 2; // knocked down
+        } else {
+          r.mesh.rotation.x += dt * 8;
+          r.mesh.rotation.y += dt * 6;
+        }
+        r.mesh.position.copy(r.pos);
+      } else if (this.turboActive && r.mesh.position.distanceTo(this.tobiPos) < 2.5) {
+        r.defeated = true;
+        r.vel.set(this.tobiVel.x * 0.85, 22, this.tobiVel.z * 0.85);
+        soundManager.playSuccess();
+        this.callbacks.onRobberDefeated?.();
+      }
+    }
   }
 
   private updateCamera(dt: number) {
@@ -1499,6 +1613,9 @@ export class GameEngine {
     const z = this.tobiPos.z;
     let area: AreaId = 'village_centre';
     if (z < -42 && x > -34) area = 'hilltop_reservoir';
+    else if (z <= -45 && x <= -40) area = 'windmill_valley';
+    else if (z >= 70 && x <= -10) area = 'river_delta';
+    else if (x >= 55 && z >= -10 && z <= 35) area = 'savanna_outpost';
     else if (x <= -40) area = 'west_orchard';
     else if (x >= 14 && z > -6 && z < 36) area = 'market_quarter';
     else if (x >= 12 && z <= -6) area = 'water_station';

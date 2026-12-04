@@ -346,6 +346,53 @@ export const INITIAL_MISSIONS: Mission[] = [
     rewardPoints: 210,
     isSideQuest: true,
   },
+  {
+    id: 109,
+    chapter: 2,
+    title: 'Side Quest: Savanna Bushfire & Wildlife Defense',
+    description:
+      'Travel to the Savanna Wildlife Outpost east, meet Ranger Binta, extinguish the bushfire outbreak, and guide displaced wildlife safely away.',
+    area: 'savanna_outpost',
+    objectives: [
+      { id: 'sq9_1', text: 'Travel to the Savanna Wildlife Outpost', completed: false },
+      { id: 'sq9_2', text: 'Speak with Ranger Binta at the Ranger Station', completed: false },
+      { id: 'sq9_3', text: 'Activate the Emergency Fireline Sprinklers', completed: false },
+    ],
+    completed: false,
+    rewardPoints: 260,
+    isSideQuest: true,
+  },
+  {
+    id: 110,
+    chapter: 2,
+    title: 'Side Quest: River Delta Fish Weirs',
+    description:
+      'Explore the River Delta Wetlands north-west, meet Fisherman Jamil, and clear the tidal sluice gates and fish ladder.',
+    area: 'river_delta',
+    objectives: [
+      { id: 'sq10_1', text: 'Explore the River Delta Wetlands', completed: false },
+      { id: 'sq10_2', text: 'Speak with Fisherman Jamil at the Delta Pier', completed: false },
+      { id: 'sq10_3', text: 'Clear the River Delta Sluice Gate & Fish Ladder', completed: false },
+    ],
+    completed: false,
+    rewardPoints: 280,
+    isSideQuest: true,
+  },
+  {
+    id: 112,
+    chapter: 3,
+    title: 'Side Quest: Armed Robbery & Bank Heist Defense',
+    description:
+      'Stop armed robbers attempting to rob the Village Bank and market traders by punching, kicking, or launching them away with Supersonic Flash Turbo speed.',
+    area: 'village_centre',
+    objectives: [
+      { id: 'sq12_1', text: 'Patrol Village Centre and Oja Market for armed robbers', completed: false },
+      { id: 'sq12_2', text: 'Defeat or launch all 3 armed robbers using combat or Supersonic speed', completed: false },
+    ],
+    completed: false,
+    rewardPoints: 350,
+    isSideQuest: true,
+  },
 ];
 
 export const NPCS: NPCData[] = [
@@ -1007,6 +1054,156 @@ export const NPCS: NPCData[] = [
       },
     ],
   },
+  {
+    id: 'ranger_binta',
+    name: 'Ranger Binta',
+    title: 'Savanna Wildlife Warden',
+    area: 'savanna_outpost',
+    position: [70, 0, 10],
+    shirtColor: 0x9a3412,
+    hatColor: 0xfef3c7,
+    skinColor: 0x5a3820,
+    dialogueSequence: [
+      'Welcome to the Savanna Outpost, Tobi! Watch your step—dry harmattan winds sparked a bushfire near the eastern acacia ridge.',
+      'Lions and antelopes have moved toward the water holes, and we need the fireline sprinklers activated before the flames reach the wildlife corridor.',
+      'How should we coordinate the fire suppression and wildlife rescue?',
+    ],
+    choices: [
+      {
+        id: 'binta_fireline',
+        label: 'Activate high-pressure fireline sprinklers & clear a safe wildlife corridor.',
+        reply:
+          'Outstanding work, engineer! The animals will have a safe escape path and the fire will be contained. Head to the Fireline Barrier right away!',
+        completeObjectiveId: 'sq9_2',
+        recordChoice: {
+          choiceId: 'savanna_defense',
+          title: 'Savanna Bushfire & Wildlife Defense',
+          selectedOption: 'Fireline Sprinklers & Wildlife Corridor',
+          impactSummary: '+110 Restoration Score, +10% Quality',
+          scoreDelta: 110,
+          supplyDelta: 3,
+          qualityDelta: 10,
+        },
+      },
+    ],
+    objectiveOnTalk: 'sq9_2',
+    storyUnlock: {
+      id: 'story_savanna_warden',
+      title: 'Guardians of the Acacia Plains',
+      speaker: 'Ranger Binta',
+      category: 'village_story',
+      detail:
+        'Ranger Binta patrols the eastern savanna to ensure lions, leopards, and herds share water holes peacefully with Aqualand’s livestock during extreme dry spells.',
+    },
+    loreTopics: [
+      {
+        id: 'lore_savanna_fire',
+        title: 'The Great Dry Season Fires',
+        tale: 'Every ten years lightning strikes the dry savanna grass. Your grandfather helped install the underground fireline cisterns so rangers could pump ground moisture straight onto the flames.',
+        completeObjectiveId: 'sq9_1',
+      },
+    ],
+  },
+  {
+    id: 'fisherman_jamil',
+    name: 'Fisherman Jamil',
+    title: 'Delta Fisheries Warden',
+    area: 'river_delta',
+    position: [-35, 0, 85],
+    shirtColor: 0x0369a1,
+    hatColor: 0x0284c7,
+    skinColor: 0x4f321d,
+    dialogueSequence: [
+      'Ahoy, Tobi! Up here in the River Delta Wetlands, the river splits into a thousand shimmering channels.',
+      'Silt has jammed our tidal sluice gates, stopping fish from swimming upstream to spawn and cutting off freshwater flow to the northern vegetable beds.',
+      'If you clear the delta locks, our fish weirs will teem with life again!',
+    ],
+    choices: [
+      {
+        id: 'jamil_weir',
+        label: 'Clear the sluice gates and restore the fish ladder for local spawning.',
+        reply:
+          'May your nets always be full, Tobi! The delta fish are our livelihood. Inspect the Sluice Gate just ahead!',
+        completeObjectiveId: 'sq10_2',
+        recordChoice: {
+          choiceId: 'delta_restoration',
+          title: 'River Delta Fisheries Restoration',
+          selectedOption: 'Restored Sluice Gates & Fish Ladder',
+          impactSummary: '+115 Restoration Score, +8% Supply, +8% Quality',
+          scoreDelta: 115,
+          supplyDelta: 8,
+          qualityDelta: 8,
+        },
+      },
+    ],
+    objectiveOnTalk: 'sq10_2',
+    storyUnlock: {
+      id: 'story_delta_waters',
+      title: 'Songs of the River Delta',
+      speaker: 'Fisherman Jamil',
+      category: 'village_story',
+      detail:
+        'Fisherman Jamil’s ancestors navigated the delta channels using carved wooden paddles and guided migrating fish through stone weirs during seasonal floods.',
+    },
+    loreTopics: [
+      {
+        id: 'lore_delta_tides',
+        title: 'Tidal Rhythms of Aqualand',
+        tale: 'The delta is Aqualand’s living sponge—when the sluice gates are balanced, the entire northern marsh filters impurities naturally before water reaches the central reservoir.',
+        completeObjectiveId: 'sq10_1',
+      },
+    ],
+  },
+  {
+    id: 'miller_zaynab',
+    name: 'Miller Zaynab',
+    title: 'Windmill Valley Engineer',
+    area: 'windmill_valley',
+    position: [-60, 0, -55],
+    shirtColor: 0x7c2d12,
+    hatColor: 0xf59e0b,
+    skinColor: 0x623d24,
+    dialogueSequence: [
+      'Greetings from the high hills, Tobi! Up here in Windmill Valley, the mountain breeze spins our giant blades day and night.',
+      'Our high-altitude wind turbine pumps draw pure mineral water from deep bedrock aquifers, but a lightning surge locked the turbine brake last night.',
+      'Can you help me calibrate the turbine generator so we can send high-pressure water rushing down to Aqualand?',
+    ],
+    choices: [
+      {
+        id: 'zaynab_turbine',
+        label: 'Calibrate the wind turbine generator and release gravity-fed mountain water.',
+        reply:
+          'Magnificent engineering! Hear those blades hum? Pure renewable energy driving clean water down to the village square!',
+        completeObjectiveId: 'sq11_2',
+        recordChoice: {
+          choiceId: 'windmill_power',
+          title: 'Windmill Valley Renewable Power',
+          selectedOption: 'Calibrated Wind Turbine & Gravity Feed',
+          impactSummary: '+130 Restoration Score, +12% Supply, +6% Quality',
+          scoreDelta: 130,
+          supplyDelta: 12,
+          qualityDelta: 6,
+        },
+      },
+    ],
+    objectiveOnTalk: 'sq11_2',
+    storyUnlock: {
+      id: 'story_wind_power',
+      title: 'The High-Altitude Windmills',
+      speaker: 'Miller Zaynab',
+      category: 'village_story',
+      detail:
+        'Grandfather Kunle designed Windmill Valley’s stone towers in 1982 to harness mountain gales, proving Aqualand could generate its own water pressure without diesel fuel.',
+    },
+    loreTopics: [
+      {
+        id: 'lore_wind_altitude',
+        title: 'Breathing Air of the High Hills',
+        tale: 'Up here above the clouds, you can see the whole of Aqualand spread out like a green patchwork quilt. Your grandfather said every windmill blade is a promise to the sky.',
+        completeObjectiveId: 'sq11_1',
+      },
+    ],
+  },
 ];
 
 export const INTERACTIVE_OBJECTS: InteractiveObject[] = [
@@ -1042,6 +1239,15 @@ export const INTERACTIVE_OBJECTS: InteractiveObject[] = [
     position: [4.5, 0, -2.5],
     status: 'working',
     prompt: 'Press E to rest & advance time of day',
+  },
+  {
+    id: 'speed_arena',
+    name: 'Aqualand Sonic Speed Dome',
+    type: 'speed_arena',
+    area: 'village_centre',
+    position: [0, 0, -16],
+    status: 'working',
+    prompt: 'Press E to enter Aqualand Sonic Speed Dome & Race AI Speedsters',
   },
   {
     id: 'pipe_river',
@@ -1235,6 +1441,36 @@ export const INTERACTIVE_OBJECTS: InteractiveObject[] = [
       text: 'MARKET GUILD DEDICATION: "Since 1978, Oja Market has shared food, lantern light, and cool borehole water from sunrise bell to evening song. Each brass drop hung here honors the traders who carried water for elders during the lean years—until the spring sang again."',
     },
   },
+  {
+    id: 'bushfire_barrier',
+    name: 'Savanna Fireline Sprinklers',
+    type: 'valve',
+    area: 'savanna_outpost',
+    position: [76, 0, 14],
+    status: 'damaged',
+    prompt: 'Press E to activate Savanna Fireline Sprinklers & Extinguish Bushfire',
+    puzzleType: 'valve_config',
+  },
+  {
+    id: 'delta_lock',
+    name: 'River Delta Sluice Gate',
+    type: 'valve',
+    area: 'river_delta',
+    position: [-42, 0, 92],
+    status: 'damaged',
+    prompt: 'Press E to clear River Delta Sluice Gate & Fish Ladder',
+    puzzleType: 'valve_config',
+  },
+  {
+    id: 'windmill_generator',
+    name: 'Windmill Valley Power Turbine',
+    type: 'pump',
+    area: 'windmill_valley',
+    position: [-68, 0, -62],
+    status: 'damaged',
+    prompt: 'Press E to calibrate Windmill Valley Power Turbine',
+    puzzleType: 'pump_calibrate',
+  },
 ];
 
 export const INITIAL_ACHIEVEMENTS: Achievement[] = [
@@ -1300,5 +1536,40 @@ export const INITIAL_ACHIEVEMENTS: Achievement[] = [
     description: 'Finish restoration with 95%+ Community Water Supply and Water Quality.',
     unlocked: false,
     icon: '🏆',
+  },
+  {
+    id: 'wildlife_savior',
+    title: 'Wildlife Savior & Fire Warden',
+    description: 'Extinguish the savanna bushfire and rescue wildlife at the Savanna Outpost.',
+    unlocked: false,
+    icon: '🦁',
+  },
+  {
+    id: 'delta_master',
+    title: 'Delta Fisheries Master',
+    description: 'Restore the River Delta sluice gates and fish ladder.',
+    unlocked: false,
+    icon: '🐟',
+  },
+  {
+    id: 'wind_power',
+    title: 'Wind Power Pioneer',
+    description: 'Calibrate the Windmill Valley high-altitude renewable turbines.',
+    unlocked: false,
+    icon: '🌬️',
+  },
+  {
+    id: 'supersonic_champion',
+    title: 'Supersonic Champion',
+    description: 'Defeat Sonic, The Flash, or Reverse Flash in the Speed Dome race.',
+    unlocked: false,
+    icon: '⚡',
+  },
+  {
+    id: 'bank_protector',
+    title: 'Aqualand Bank Protector',
+    description: 'Stop armed robberies and launch criminals out of town using Supersonic speed and combat.',
+    unlocked: false,
+    icon: '🛡️',
   },
 ];

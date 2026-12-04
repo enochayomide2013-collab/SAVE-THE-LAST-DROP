@@ -32,7 +32,9 @@ export type GameState =
   | 'challenge_play'
   | 'cinematic_ending'
   | 'ending'
-  | 'exit_screen';
+  | 'exit_screen'
+  | 'speed_arena'
+  | 'phone';
 
 export type AreaId =
   | 'village_centre'
@@ -41,7 +43,10 @@ export type AreaId =
   | 'west_orchard'
   | 'water_station'
   | 'forest_trail'
-  | 'hilltop_reservoir';
+  | 'hilltop_reservoir'
+  | 'savanna_outpost'
+  | 'river_delta'
+  | 'windmill_valley';
 
 export type WeatherType = 'clear' | 'cloudy' | 'light_rain' | 'heavy_rain' | 'morning_mist';
 
@@ -166,7 +171,9 @@ export type InteractiveType =
   | 'sample_point'
   | 'noticeboard'
   | 'bench'
-  | 'crate';
+  | 'crate'
+  | 'speed_arena'
+  | 'door';
 
 export interface InteractiveObject {
   id: string;

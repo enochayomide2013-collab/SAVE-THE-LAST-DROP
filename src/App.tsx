@@ -48,6 +48,8 @@ import { SettingsModal } from './components/SettingsModal';
 import { SaveLoadModal } from './components/SaveLoadModal';
 import { AchievementsModal } from './components/AchievementsModal';
 import { CinematicOverlay } from './components/CinematicOverlay';
+import { RacingArenaModal } from './components/RacingArenaModal';
+import { SmartphoneModal } from './components/SmartphoneModal';
 import { CreditsModal } from './components/CreditsModal';
 import { EndingScreen } from './components/EndingScreen';
 import { ChallengeModeModal } from './components/ChallengeModeModal';
@@ -85,6 +87,9 @@ const ALL_AREAS: AreaId[] = [
   'water_station',
   'forest_trail',
   'hilltop_reservoir',
+  'savanna_outpost',
+  'river_delta',
+  'windmill_valley',
 ];
 
 function computeUnlockedAreas(missionId: number, storyCompleted: boolean): AreaId[] {
@@ -94,7 +99,10 @@ function computeUnlockedAreas(missionId: number, storyCompleted: boolean): AreaI
     unlocked.push('riverbank', 'west_orchard');
   }
   if (missionId >= 3) {
-    unlocked.push('water_station', 'forest_trail');
+    unlocked.push('water_station', 'forest_trail', 'savanna_outpost');
+  }
+  if (missionId >= 5) {
+    unlocked.push('river_delta', 'windmill_valley');
   }
   if (missionId >= 6) unlocked.push('hilltop_reservoir');
   return unlocked;
@@ -261,6 +269,7 @@ export default function App() {
   const [currentTarget, setCurrentTarget] = useState<InteractTarget | null>(null);
   const [activePuzzleObj, setActivePuzzleObj] = useState<InteractiveObject | null>(null);
   const [activeNPC, setActiveNPC] = useState<NPCData | null>(null);
+  const [flightLockedTimer, setFlightLockedTimer] = useState<number>(0);
   const [notification, setNotification] = useState<string | null>(null);
   const notifTimerRef = useRef<number>(0);
 
@@ -403,6 +412,15 @@ export default function App() {
     return () => clearInterval(id);
   }, [gameState, activeChallenge]);
 
+  // Flight Locked Timer countdown (10 in-game hours / 600s tradeoff for Step Up Turbo Boost)
+  useEffect(() => {
+    if (flightLockedTimer <= 0) return;
+    const id = window.setInterval(() => {
+      setFlightLockedTimer((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [flightLockedTimer]);
+
   const recordDiscovery = useCallback(
     (discovery: Omit<StoryDiscovery, 'chapter'>, chapterOverride?: ChapterId) => {
       updateGameData((prev) => {
@@ -525,6 +543,11 @@ export default function App() {
 
       const obj = target.obj;
       const cur = saveDataRef.current;
+
+      if (obj.type === 'speed_arena') {
+        setGameState('speed_arena');
+        return;
+      }
 
       if (obj.type === 'bench') {
         engineRef.current?.advanceTime(6);
@@ -786,6 +809,11 @@ export default function App() {
       const sd = saveDataRef.current;
       engineRef.current = new GameEngine(containerRef.current, sd.playerPos, sd.settings, {
         onInteract: handleInteraction,
+        onRobberDefeated: () => {
+          completeObjectives(['sq12_1', 'sq12_2']);
+          unlockAchievement('bank_protector');
+          showNotice('Armed robber intercepted and launched away with Supersonic power!');
+        },
         onStateTick: (tick) => {
           setCurrentArea(tick.area);
           setStamina(tick.stamina);
@@ -892,11 +920,15 @@ export default function App() {
           setGameState('journal');
         } else if (e.code === kb.map) {
           setGameState('map');
+        } else if (e.code === 'KeyP') {
+          e.preventDefault();
+          setGameState('phone');
         }
       } else if (
         (gameState === 'inventory' && e.code === kb.inventory) ||
         (gameState === 'journal' && e.code === kb.journal) ||
-        (gameState === 'map' && e.code === kb.map)
+        (gameState === 'map' && e.code === kb.map) ||
+        (gameState === 'phone' && e.code === 'KeyP')
       ) {
         e.preventDefault();
         setGameState('playing');
@@ -921,6 +953,9 @@ export default function App() {
       borehole_market: 'sq3_3',
       cistern_clinic: 'sq4_3',
       grove_shrine: 'sq7_3',
+      bushfire_barrier: 'sq9_3',
+      delta_lock: 'sq10_3',
+      windmill_generator: 'sq11_3',
     };
 
     const objToComplete = objectiveByObject[id];
@@ -931,9 +966,9 @@ export default function App() {
         activePuzzleObj.type === 'pipe' ||
         activePuzzleObj.type === 'tap' ||
         activePuzzleObj.type === 'well';
-      const supplyGain = id === 'reservoir_main' ? 16 : 9;
+      const supplyGain = id === 'reservoir_main' || id === 'windmill_generator' ? 16 : 9;
       const qualityGain =
-        id === 'filter_station' ? 28 : id === 'cistern_clinic' || id === 'grove_shrine' ? 10 : 6;
+        id === 'filter_station' ? 28 : id === 'cistern_clinic' || id === 'grove_shrine' || id === 'bushfire_barrier' ? 10 : 6;
       const leakDrop = id === 'pipe_river' ? 95 : id === 'tap_village' ? 35 : 15;
 
       return {
@@ -1023,6 +1058,48 @@ export default function App() {
         },
         2,
       );
+    }
+    if (id === 'bushfire_barrier') {
+      recordDiscovery(
+        {
+          id: 'disc_savanna_fire',
+          title: 'Savanna Bushfire Suppressed & Wildlife Safe',
+          speaker: 'Ranger Binta',
+          category: 'village_story',
+          detail:
+            'Activating the high-pressure fireline sprinklers extinguished the acacia ridge bushfire and secured a safe watering corridor for lions and antelope.',
+        },
+        2,
+      );
+      unlockAchievement('wildlife_savior');
+    }
+    if (id === 'delta_lock') {
+      recordDiscovery(
+        {
+          id: 'disc_delta_lock',
+          title: 'River Delta Sluice Gates Cleared',
+          speaker: 'Fisherman Jamil',
+          category: 'village_story',
+          detail:
+            'Clearing the delta sluice locks restored tidal flow and enabled fish to ascend the stone weirs cleanly.',
+        },
+        2,
+      );
+      unlockAchievement('delta_master');
+    }
+    if (id === 'windmill_generator') {
+      recordDiscovery(
+        {
+          id: 'disc_windmill_gen',
+          title: 'Windmill Valley Renewable Power Online',
+          speaker: 'Miller Zaynab',
+          category: 'village_story',
+          detail:
+            'Calibrating the high-altitude wind turbine generator pumped pristine mineral mountain water straight down to Aqualand.',
+        },
+        3,
+      );
+      unlockAchievement('wind_power');
     }
 
     unlockAchievement('first_repair');
@@ -1447,6 +1524,10 @@ export default function App() {
             );
           }}
           onToggleFlight={() => {
+            if (flightLockedTimer > 0) {
+              showNotice(`Flight Mode locked for ${Math.ceil(flightLockedTimer)}s due to Step Up Turbo Boost tradeoff!`);
+              return;
+            }
             const next = engineRef.current?.toggleFlightMode() ?? !flightActive;
             setFlightActive(next);
             showNotice(
@@ -1521,6 +1602,41 @@ export default function App() {
             engineRef.current?.teleportTo(x, z);
             setGameState('playing');
             showNotice(`Traveled to ${areaName}.`);
+          }}
+          onClose={() => setGameState('playing')}
+        />
+      )}
+
+      {/* Speed Dome Racing Arena Modal */}
+      {gameState === 'speed_arena' && (
+        <RacingArenaModal
+          flightLockedTimer={flightLockedTimer}
+          onStartRace={(racer, useStepUp) => {
+            if (useStepUp) {
+              setFlightLockedTimer(600); // 10 in-game hours / 600s flight lock tradeoff
+              if (flightActive) {
+                setFlightActive(false);
+              }
+              showNotice(`Step Up Boost Activated! +300 MPH Speed Burst. Flight disabled for 600s.`);
+            } else {
+              showNotice(`Racing against ${racer.name} at 2,900 MPH limit!`);
+            }
+            unlockAchievement('supersonic_champion');
+          }}
+          onClose={() => setGameState('playing')}
+        />
+      )}
+
+      {/* Tobi's Smartphone Modal (14 Apps & Atomic Strike) */}
+      {gameState === 'phone' && (
+        <SmartphoneModal
+          currentArea={currentArea}
+          waterQuality={saveData.waterSim.waterQualityPct}
+          communitySupply={saveData.waterSim.communitySupplyPct}
+          weather={saveData.weather}
+          onTriggerNuclearStrike={(target) => {
+            engineRef.current?.triggerNuclearBlast(target);
+            showNotice(`CATACLYSMIC WARNING: Atomic Bomb launched at ${target}!`);
           }}
           onClose={() => setGameState('playing')}
         />

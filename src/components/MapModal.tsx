@@ -87,6 +87,33 @@ const REGIONS: {
     mapX: 52,
     mapY: 84,
   },
+  {
+    id: 'savanna_outpost',
+    name: 'Savanna Wildlife Outpost',
+    desc: 'Grasslands, Ranger Binta, bushfire defense & wildlife sanctuary.',
+    unlockHint: 'Unlocks in Chapter 2',
+    spawn: [70, 10],
+    mapX: 88,
+    mapY: 80,
+  },
+  {
+    id: 'river_delta',
+    name: 'River Delta Settlement',
+    desc: 'Delta fish weirs, Fisherman Jamil & tidal sluice gates.',
+    unlockHint: 'Unlocks in Chapter 2 (Mission 5)',
+    spawn: [-35, 85],
+    mapX: 20,
+    mapY: 92,
+  },
+  {
+    id: 'windmill_valley',
+    name: 'Windmill Valley Power Station',
+    desc: 'High-altitude wind turbines, Miller Zaynab & renewable pumps.',
+    unlockHint: 'Unlocks in Chapter 2 (Mission 5)',
+    spawn: [-60, -55],
+    mapX: 14,
+    mapY: 18,
+  },
 ];
 
 export const MapModal: React.FC<MapModalProps> = ({

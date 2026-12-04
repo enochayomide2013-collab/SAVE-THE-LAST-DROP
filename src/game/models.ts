@@ -833,6 +833,36 @@ export function createInteractiveProp(
     crystal.position.set(0, 2.55, -1.5);
     crystal.name = 'status_accent';
     group.add(crystal);
+  } else if (obj.type === 'speed_arena') {
+    const domeMat = new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.5,
+      roughness: 0.2,
+      metalness: 0.8,
+    });
+    const ringMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.8,
+      transparent: true,
+      opacity: 0.85,
+    });
+
+    const basePad = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.5, 0.4, 24), new THREE.MeshStandardMaterial({ map: textures.concrete, roughness: 0.8 }));
+    basePad.position.y = 0.2;
+    basePad.receiveShadow = true;
+    group.add(basePad);
+
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(2.8, 0.18, 12, 32, Math.PI), domeMat);
+    arch.position.y = 0.2;
+    arch.rotation.x = Math.PI / 2;
+    group.add(arch);
+
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.7, 16, 16), ringMat);
+    core.position.y = 2.2;
+    core.name = 'status_accent';
+    group.add(core);
   }
 
   const [ox, , oz] = obj.position;
