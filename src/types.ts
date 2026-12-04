@@ -127,6 +127,14 @@ export interface DialogueChoice {
   recordChoice?: Omit<PlayerChoiceRecord, 'chapter'>;
 }
 
+export interface NPCLoreTopic {
+  id: string;
+  title: string;
+  tale: string;
+  completeObjectiveId?: string;
+  storyDiscovery?: Omit<StoryDiscovery, 'chapter'>;
+}
+
 export interface NPCData {
   id: string;
   name: string;
@@ -138,6 +146,7 @@ export interface NPCData {
   skinColor: number;
   dialogueSequence: string[];
   choices?: DialogueChoice[];
+  loreTopics?: NPCLoreTopic[];
   questIdToCheck?: number;
   objectiveOnTalk?: string;
   storyUnlock?: Omit<StoryDiscovery, 'chapter'>;
@@ -151,6 +160,7 @@ export type InteractiveType =
   | 'valve'
   | 'reservoir'
   | 'well'
+  | 'grove_shrine'
   | 'lore_plaque'
   | 'notebook'
   | 'sample_point'

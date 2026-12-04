@@ -786,6 +786,53 @@ export function createInteractiveProp(
       pot.position.set(px, 0.55, 0.25);
       group.add(pot);
     });
+  } else if (obj.type === 'grove_shrine') {
+    const stoneMat = new THREE.MeshStandardMaterial({
+      map: textures.concrete,
+      color: 0x6b7280,
+      roughness: 0.9,
+    });
+    const mossMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.85 });
+    const springMat = new THREE.MeshStandardMaterial({
+      color: 0x2dd4bf,
+      emissive: 0x0d9488,
+      emissiveIntensity: 0.45,
+      roughness: 0.15,
+      metalness: 0.2,
+    });
+
+    // Mossy stone spring basin ring
+    const basinWall = new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.28, 10, 24), stoneMat);
+    basinWall.rotation.x = Math.PI / 2;
+    basinWall.position.y = 0.24;
+    basinWall.castShadow = true;
+    basinWall.receiveShadow = true;
+    group.add(basinWall);
+
+    // Inner mineral spring water disc
+    const springDisc = new THREE.Mesh(new THREE.CircleGeometry(1.42, 24), springMat);
+    springDisc.rotation.x = -Math.PI / 2;
+    springDisc.position.y = 0.18;
+    group.add(springDisc);
+
+    // Three carved standing sanctuary stones
+    [-0.85, 0, 0.85].forEach((sx, idx) => {
+      const h = idx === 1 ? 1.8 : 1.35;
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.42, h, 0.36), stoneMat);
+      pillar.position.set(sx, h / 2 + 0.12, -1.5);
+      pillar.castShadow = true;
+      group.add(pillar);
+
+      const foliage = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), mossMat);
+      foliage.position.set(sx, h + 0.18, -1.5);
+      group.add(foliage);
+    });
+
+    // Floating status crystal above central stone
+    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), statusMat);
+    crystal.position.set(0, 2.55, -1.5);
+    crystal.name = 'status_accent';
+    group.add(crystal);
   }
 
   const [ox, , oz] = obj.position;
@@ -1100,6 +1147,9 @@ export function createInstancedTrees(scene: THREE.Scene): THREE.InstancedMesh[] 
     const x = side * (8 + ((i * 7) % 18));
     const z = 20 + ((i * 3.7) % 36);
     if (x > 12 && z < 32) continue;
+    // Keep clear of Herbalist Iya Tunde [8, 27] and Hidden Grove Shrine [12, 35]
+    if (Math.hypot(x - 12, z - 35) < 4.5) continue;
+    if (Math.hypot(x - 8, z - 27) < 3.5) continue;
     positions.push([x, z]);
   }
 

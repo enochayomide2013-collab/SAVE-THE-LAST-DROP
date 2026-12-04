@@ -17,6 +17,7 @@ import {
   InventoryItem,
   MedalRank,
   NPCData,
+  NPCLoreTopic,
   StoryDiscovery,
   WeatherType,
 } from './types';
@@ -539,12 +540,13 @@ export default function App() {
       }
 
       if (obj.type === 'lore_plaque' && obj.noteContent) {
-        completeObjectives(['sq5_1']);
+        const isMemoryStand = obj.id === 'stand_memories';
+        completeObjectives([isMemoryStand ? 'sq8_3' : 'sq5_1']);
         recordDiscovery(
           {
-            id: 'story_founders_plaque',
+            id: isMemoryStand ? 'story_marketplace_memories' : 'story_founders_plaque',
             title: obj.noteContent.title,
-            speaker: 'Aqualand Monument',
+            speaker: isMemoryStand ? 'Oja Market Guild' : 'Aqualand Monument',
             category: 'village_story',
             detail: obj.noteContent.text,
           },
@@ -918,6 +920,7 @@ export default function App() {
       well_village: 'sq5_3',
       borehole_market: 'sq3_3',
       cistern_clinic: 'sq4_3',
+      grove_shrine: 'sq7_3',
     };
 
     const objToComplete = objectiveByObject[id];
@@ -929,7 +932,8 @@ export default function App() {
         activePuzzleObj.type === 'tap' ||
         activePuzzleObj.type === 'well';
       const supplyGain = id === 'reservoir_main' ? 16 : 9;
-      const qualityGain = id === 'filter_station' ? 28 : id === 'cistern_clinic' ? 10 : 6;
+      const qualityGain =
+        id === 'filter_station' ? 28 : id === 'cistern_clinic' || id === 'grove_shrine' ? 10 : 6;
       const leakDrop = id === 'pipe_river' ? 95 : id === 'tap_village' ? 35 : 15;
 
       return {
@@ -1007,6 +1011,19 @@ export default function App() {
         2,
       );
     }
+    if (id === 'grove_shrine') {
+      recordDiscovery(
+        {
+          id: 'disc_hidden_grove',
+          title: "The Elder's Hidden Grove Reawakened",
+          speaker: 'Iya Tunde & Elder Adebayo',
+          category: 'village_story',
+          detail:
+            'Unsealing the limestone spring sanctuary behind the Forest Trail sent crystal mineral water pulsing once more beneath the neem roots.',
+        },
+        2,
+      );
+    }
 
     unlockAchievement('first_repair');
     if (id === 'pipe_river') unlockAchievement('water_guardian');
@@ -1017,7 +1034,7 @@ export default function App() {
     const sideCompletedCount = saveDataRef.current.missions.filter(
       (m) => m.isSideQuest && m.completed,
     ).length;
-    if (sideCompletedCount >= 3) {
+    if (sideCompletedCount >= 4) {
       unlockAchievement('community_pillar');
     }
 
@@ -1127,6 +1144,30 @@ export default function App() {
               ],
         };
       });
+    }
+  };
+
+  const handleLoreTopicAction = (topic: NPCLoreTopic) => {
+    if (topic.storyDiscovery) {
+      recordDiscovery(topic.storyDiscovery);
+      if (saveDataRef.current.discoveries.length + 1 >= 6) {
+        unlockAchievement('village_chronicler');
+      }
+    }
+    const loreKey = `lore:${topic.id}`;
+    const alreadyHeard = saveDataRef.current.collectedIds.includes(loreKey);
+    if (topic.completeObjectiveId) {
+      completeObjectives([topic.completeObjectiveId], (prev) => ({
+        collectedIds: alreadyHeard ? prev.collectedIds : [...prev.collectedIds, loreKey],
+        restorationPoints: prev.restorationPoints + (alreadyHeard ? 0 : 25),
+      }));
+      showNotice(`Village Story Recorded: ${topic.title}`);
+    } else if (!alreadyHeard) {
+      updateGameData((prev) => ({
+        ...prev,
+        collectedIds: [...prev.collectedIds, loreKey],
+        restorationPoints: prev.restorationPoints + 25,
+      }));
     }
   };
 
@@ -1503,6 +1544,7 @@ export default function App() {
           npc={activeNPC}
           textSize={saveData.settings.dialogueTextSize}
           onChoiceAction={handleDialogueChoice}
+          onLoreTopicAction={handleLoreTopicAction}
           onComplete={() => {
             setActiveNPC(null);
             setGameState('playing');

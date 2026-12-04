@@ -162,30 +162,33 @@ export const HUD: React.FC<HUDProps> = ({
   const isNight = timeOfDay < 5.5 || timeOfDay > 19.2;
   const pendingOptional = currentMission?.optionalObjectives?.find((o) => !o.completed);
 
-  const showMotionBlur = turboActive && speedMph > 100;
+  const turboIntensity = turboActive ? 0.35 + Math.min(1, speedMph / 677) * 0.65 : 0;
 
   return (
     <div className="absolute inset-0 pointer-events-none flex flex-col justify-between p-4 z-30 select-none overflow-hidden">
-      {/* Radial Motion Blur & Speed Lines Perimeter Overlay during 677 MPH Flash Turbo */}
-      {showMotionBlur && (
+      {/* Animated Radial Motion Blur & Speed Lines Perimeter Overlay whenever Flash Turbo is enabled */}
+      {turboActive && (
         <div
-          className="absolute inset-0 pointer-events-none"
+          className="absolute inset-0 pointer-events-none turbo-blur-vignette"
           style={{
+            opacity: turboIntensity,
             background:
-              'radial-gradient(circle at center, rgba(0,0,0,0) 52%, rgba(250,204,21,0.12) 82%, rgba(56,189,248,0.22) 100%)',
+              'radial-gradient(circle at center, rgba(0,0,0,0) 46%, rgba(250,204,21,0.16) 76%, rgba(56,189,248,0.34) 100%)',
           }}
         >
           <svg
             viewBox="0 0 1000 1000"
             preserveAspectRatio="none"
-            className="w-full h-full opacity-55"
+            className="absolute inset-0 w-full h-full turbo-streak-anim"
           >
-            {Array.from({ length: 24 }).map((_, idx) => {
-              const angle = (idx / 24) * Math.PI * 2;
-              const x1 = 500 + Math.cos(angle) * 340;
-              const y1 = 500 + Math.sin(angle) * 340;
-              const x2 = 500 + Math.cos(angle) * 680;
-              const y2 = 500 + Math.sin(angle) * 680;
+            {Array.from({ length: 28 }).map((_, idx) => {
+              const angle = (idx / 28) * Math.PI * 2;
+              const inner = idx % 2 === 0 ? 310 : 355;
+              const outer = 720;
+              const x1 = 500 + Math.cos(angle) * inner;
+              const y1 = 500 + Math.sin(angle) * inner;
+              const x2 = 500 + Math.cos(angle) * outer;
+              const y2 = 500 + Math.sin(angle) * outer;
               return (
                 <line
                   key={idx}
@@ -194,8 +197,34 @@ export const HUD: React.FC<HUDProps> = ({
                   x2={x2}
                   y2={y2}
                   stroke={idx % 2 === 0 ? '#fde047' : '#38bdf8'}
-                  strokeWidth={idx % 3 === 0 ? '3.5' : '2'}
+                  strokeWidth={idx % 3 === 0 ? '4' : '2.2'}
                   strokeLinecap="round"
+                />
+              );
+            })}
+          </svg>
+          <svg
+            viewBox="0 0 1000 1000"
+            preserveAspectRatio="none"
+            className="absolute inset-0 w-full h-full turbo-streak-anim-delayed"
+          >
+            {Array.from({ length: 16 }).map((_, idx) => {
+              const angle = ((idx + 0.5) / 16) * Math.PI * 2;
+              const x1 = 500 + Math.cos(angle) * 345;
+              const y1 = 500 + Math.sin(angle) * 345;
+              const x2 = 500 + Math.cos(angle) * 690;
+              const y2 = 500 + Math.sin(angle) * 690;
+              return (
+                <line
+                  key={idx}
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
+                  stroke="#ffffff"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeOpacity="0.65"
                 />
               );
             })}

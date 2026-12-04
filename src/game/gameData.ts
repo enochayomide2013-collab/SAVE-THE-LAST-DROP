@@ -286,9 +286,9 @@ export const INITIAL_MISSIONS: Mission[] = [
   {
     id: 105,
     chapter: 1,
-    title: 'Side Quest: Chronicles of Aqualand',
+    title: 'Side Quest: Legacy of the Dry Well',
     description:
-      'Gather the oral history of Aqualand by inspecting the Founders Plaque, speaking with Village Historian Pa Bayo, and restoring the Heritage Stone Well.',
+      'Uncover the Legacy of the Dry Well by reading the Aqualand Founders Plaque, speaking with Elder Adebayo & Historian Pa Bayo, and restoring the Heritage Stone Well.',
     area: 'village_centre',
     objectives: [
       { id: 'sq5_1', text: 'Read the Aqualand Founders Plaque in Village Centre', completed: false },
@@ -309,6 +309,38 @@ export const INITIAL_MISSIONS: Mission[] = [
     objectives: [
       { id: 'sq6_1', text: 'Speak with Orchard Grower Amina west of the river', completed: false },
       { id: 'sq6_2', text: "Collect Grandfather's Notebook Page 4 & Page 5", completed: false },
+    ],
+    completed: false,
+    rewardPoints: 210,
+    isSideQuest: true,
+  },
+  {
+    id: 107,
+    chapter: 2,
+    title: "Side Quest: The Elder's Hidden Grove",
+    description:
+      "Ask Elder Adebayo about the Elder's Hidden Grove, meet Herbalist Iya Tunde on the Forest Trail, and restore the ancient Spring Shrine.",
+    area: 'forest_trail',
+    objectives: [
+      { id: 'sq7_1', text: "Ask Elder Adebayo about The Elder's Hidden Grove", completed: false },
+      { id: 'sq7_2', text: 'Speak with Grove Keeper Iya Tunde on the Forest Trail', completed: false },
+      { id: 'sq7_3', text: "Restore the Elder's Hidden Grove Spring Shrine", completed: false },
+    ],
+    completed: false,
+    rewardPoints: 240,
+    isSideQuest: true,
+  },
+  {
+    id: 108,
+    chapter: 1,
+    title: 'Side Quest: Marketplace Memories',
+    description:
+      'Hear Mama Ngozi and Pa Bayo share Marketplace Memories of Aqualand and inspect the Oja Market Memory Lantern Stand.',
+    area: 'market_quarter',
+    objectives: [
+      { id: 'sq8_1', text: 'Ask Mama Ngozi about Marketplace Memories', completed: false },
+      { id: 'sq8_2', text: 'Ask Historian Pa Bayo about Oja Market Chronicles', completed: false },
+      { id: 'sq8_3', text: 'Inspect the Oja Market Memory Lantern Stand', completed: false },
     ],
     completed: false,
     rewardPoints: 210,
@@ -375,6 +407,35 @@ export const NPCS: NPCData[] = [
       detail:
         'Forty years ago, Aqualand was called Omi-Ayo—"Water of Joy." Elder Adebayo recalls how your grandfather Kunle laid the first gravity pipes by hand with songs echoing across the square.',
     },
+    loreTopics: [
+      {
+        id: 'lore_dry_well',
+        title: 'Legacy of the Dry Well',
+        tale: 'Before the metal taps existed, the Heritage Stone Well at the edge of the square quenched every family in drought. When silt choked its underground vein ten years ago, villagers promised never to tear down its stones—your grandfather carved his initials into the capstone so someone might one day awaken it again.',
+        storyDiscovery: {
+          id: 'story_legacy_dry_well',
+          title: 'Legacy of the Dry Well',
+          speaker: 'Elder Adebayo',
+          category: 'village_story',
+          detail:
+            'Ten years ago silt sealed the Heritage Stone Well, yet Aqualand preserved its stones because Grandfather Kunle carved his engineer mark inside the rim—waiting for a grandson to restore its clean vein.',
+        },
+      },
+      {
+        id: 'lore_hidden_grove',
+        title: "The Elder's Hidden Grove",
+        tale: 'Deep off the eastern edge of the Forest Trail lies a quiet spring sanctuary my ancestors tended before the first mud bricks were laid. Herbalist Iya Tunde guards it now—visit her if you wish to see where Aqualand’s oldest spring still whispers.',
+        completeObjectiveId: 'sq7_1',
+        storyDiscovery: {
+          id: 'story_grove_clue',
+          title: "Clue to the Elder's Hidden Grove",
+          speaker: 'Elder Adebayo',
+          category: 'village_story',
+          detail:
+            'Elder Adebayo revealed that a sacred ancestral spring sanctuary still hides east of the Forest Trail under the care of Herbalist Iya Tunde.',
+        },
+      },
+    ],
   },
   {
     id: 'shopkeeper_ngozi',
@@ -435,6 +496,27 @@ export const NPCS: NPCData[] = [
       detail:
         'During the driest season, Mama Ngozi and the market traders pooled their daily earnings to buy clean jerrycans for elderly neighbors living alone along the north road.',
     },
+    loreTopics: [
+      {
+        id: 'lore_marketplace_memories',
+        title: 'Marketplace Memories',
+        tale: 'Oh, Tobi, in my mother’s day Oja Market glowed past dusk with brass lanterns hung beside every clay cooling pot! Traders would trade yams and indigo cloth while cold borehole water bubbled at the crossroads. When the pump jammed, half the stalls went quiet—I stayed because neighbors still look out for each other here.',
+        completeObjectiveId: 'sq8_1',
+        storyDiscovery: {
+          id: 'story_marketplace_ngozi',
+          title: 'Marketplace Memories: Brass Lantern Nights',
+          speaker: 'Mama Ngozi',
+          category: 'village_story',
+          detail:
+            'Mama Ngozi stayed in Aqualand throughout the water crisis to keep the Market Women’s cooperative alive, remembering evenings when Oja Market’s clay pots cooled clean borehole water beneath brass lanterns.',
+        },
+      },
+      {
+        id: 'lore_ngozi_motivation',
+        title: 'Why the Traders Stayed',
+        tale: 'People think a market is only stalls and coins, but it is really Aqualand’s beating heart. If you restore the water lines, we will light the Oja Memory Lantern Stand again so children know those vibrant evenings are returning.',
+      },
+    ],
   },
   {
     id: 'student_kemi',
@@ -483,6 +565,13 @@ export const NPCS: NPCData[] = [
       detail:
         'Farmer Musa’s father built the first timber bridge across the Aqualand stream so cassava and tomato harvests could reach Oja Market before sunrise.',
     },
+    loreTopics: [
+      {
+        id: 'lore_musa_bridge',
+        title: 'History of the Timber Bridge',
+        tale: 'Before this wooden bridge stood here, farmers waded waist-deep carrying woven baskets of okra on their heads. Seven families felled dead iroko trunks together in one week—and we swore we would never let the river beside it turn muddy and neglected.',
+      },
+    ],
   },
   {
     id: 'technician_chioma',
@@ -542,6 +631,13 @@ export const NPCS: NPCData[] = [
       detail:
         'Chioma stayed behind after the regional maintenance crew left, keeping Grandfather Kunle’s pressure logs dry inside an oilskin satchel so Aqualand would never lose the station blueprint.',
     },
+    loreTopics: [
+      {
+        id: 'lore_chioma_mentor',
+        title: "Kunle's Apprentice Legacy",
+        tale: 'I was still in secondary school when your grandfather taught me how to read pressure curves by ear. Every pump hums like a living pulse—when I refused transfer to the city, it was because I promised him Aqualand’s pump house would never fall completely silent.',
+      },
+    ],
   },
   {
     id: 'volunteer_chidi',
@@ -640,6 +736,27 @@ export const NPCS: NPCData[] = [
       detail:
         'Pa Bayo remembers the first rainy season after the Hilltop Reservoir opened in 1984: children danced around the square tap while potters filled tall terracotta jars to celebrate.',
     },
+    loreTopics: [
+      {
+        id: 'lore_oja_chronicles',
+        title: 'Oja Market Chronicles',
+        tale: 'Look toward the Memory Lantern Stand beside the western stalls, Tobi. Years ago, traders celebrated every clean harvest by hanging carved wooden drops there—one for every drought survived together. Even when the borehole quieted, Emeka and Ngozi polished the brass plaque weekly.',
+        completeObjectiveId: 'sq8_2',
+        storyDiscovery: {
+          id: 'story_oja_chronicles',
+          title: 'Oja Market Chronicles: The Brass Drop Stand',
+          speaker: 'Pa Bayo',
+          category: 'village_story',
+          detail:
+            'Pa Bayo explained how Oja Market’s Memory Lantern Stand bears carved drops honoring every drought Aqualand survived through mutual aid.',
+        },
+      },
+      {
+        id: 'lore_dry_well_covenant',
+        title: 'Covenant of the Dry Well',
+        tale: 'When the old Stone Well went dry, elders placed smooth river pebbles around its rim—each pebble a pledge that no child in Aqualand would grow up forgetting how precious clean groundwater is.',
+      },
+    ],
   },
   {
     id: 'blacksmith_emeka',
@@ -700,6 +817,13 @@ export const NPCS: NPCData[] = [
       detail:
         'Before machine workshops arrived in the district, Master Emeka hand-brazed copper elbows alongside Grandfather Kunle to keep Aqualand’s borehole turning.',
     },
+    loreTopics: [
+      {
+        id: 'lore_emeka_bellows',
+        title: 'Memory of the Market Forge',
+        tale: 'Back when Oja Market roared at noon, people brought cracked brass taps here and left singing while my bellows roared. Restore the borehole, and you restore the rhythm of every hammer stroke in this quarter.',
+      },
+    ],
   },
   {
     id: 'nurse_funke',
@@ -724,6 +848,13 @@ export const NPCS: NPCData[] = [
       detail:
         'Nurse Funke keeps a hand-painted chart showing how clean water cuts clinic fevers in half—proving that a sound pipe saves more lives than medicine alone.',
     },
+    loreTopics: [
+      {
+        id: 'lore_funke_motivation',
+        title: 'The First Rainwater Cistern',
+        tale: 'Your grandfather and the schoolteachers built that rainwater cistern during a single rainy month so mothers bringing babies to the clinic never had to trek uphill with buckets.',
+      },
+    ],
   },
   {
     id: 'headmaster_bello',
@@ -805,6 +936,76 @@ export const NPCS: NPCData[] = [
       detail:
         'Amina grafted twenty drought-hardy mango and citrus saplings fed by greywater terraces designed in Grandfather Kunle’s old riverside workshop.',
     },
+  },
+  {
+    id: 'iya_tunde',
+    name: 'Iya Tunde',
+    title: 'Herbalist & Grove Keeper',
+    area: 'forest_trail',
+    position: [8, 0, 27],
+    shirtColor: 0x065f46,
+    hatColor: 0xfde047,
+    skinColor: 0x55341e,
+    dialogueSequence: [
+      'Peace upon your footsteps, young Tobi. The neem leaves whispered that Kunle’s grandson had returned to the forest.',
+      'Just behind these ancient roots sits the Elder’s Hidden Grove—a natural limestone spring that fed Aqualand’s healing herbs long before iron pipes reached the square.',
+      'Fallen stone valves choked its feeder channel last dry season. If we unseal the Grove Shrine, how should the village steward this sacred spring?',
+    ],
+    choices: [
+      {
+        id: 'grove_sanctuary',
+        label: 'Protect the Hidden Grove as an ecological watershed reserve for herbs & birds.',
+        reply:
+          'Blessings on your wisdom, Tobi. A shaded spring replenishes the entire water table beneath our feet. Step over to the Spring Shrine just ahead and align its stone valves!',
+        completeObjectiveId: 'sq7_2',
+        recordChoice: {
+          choiceId: 'hidden_grove_stewardship',
+          title: "The Elder's Hidden Grove Stewardship",
+          selectedOption: 'Protected Ecological Watershed Sanctuary',
+          impactSummary: '+105 Restoration Score, +8% Water Quality',
+          scoreDelta: 105,
+          supplyDelta: 4,
+          qualityDelta: 8,
+        },
+      },
+      {
+        id: 'grove_channel',
+        label: 'Channel part of the Hidden Grove overflow gently into the Forest Trail line.',
+        reply:
+          'Balanced thinking—giving the village extra clear spring pressure while leaving the heart of the grove untouched. Head over to the Spring Shrine ahead!',
+        completeObjectiveId: 'sq7_2',
+        recordChoice: {
+          choiceId: 'hidden_grove_stewardship',
+          title: "The Elder's Hidden Grove Stewardship",
+          selectedOption: 'Gentle Overflow Channel to Forest Line',
+          impactSummary: '+85 Restoration Score, +8% Community Supply',
+          scoreDelta: 85,
+          supplyDelta: 8,
+          qualityDelta: 3,
+        },
+      },
+    ],
+    objectiveOnTalk: 'sq7_2',
+    storyUnlock: {
+      id: 'story_iya_tunde_grove',
+      title: 'Guardian of the Hidden Grove',
+      speaker: 'Iya Tunde',
+      category: 'village_story',
+      detail:
+        'Herbalist Iya Tunde tended the Elder’s Hidden Grove alone for twenty winters, planting deep-rooted fig and neem trees to keep the hillside soil sponge alive.',
+    },
+    loreTopics: [
+      {
+        id: 'lore_grove_origin',
+        title: "Secret of the Elder's Hidden Grove",
+        tale: 'Before Omi-Ayo became Aqualand, travelers followed dragonflies here to drink cool mineral water straight from the limestone basin. Your grandfather drew a strict circle around these trees on his blueprint so heavy trenching would never cut their roots.',
+      },
+      {
+        id: 'lore_grove_roots',
+        title: 'Why the Forest Feeds the Tap',
+        tale: 'People praise metal pumps, yet without living tree roots holding the rainwater in dark soil, every well below the hill would run empty by February.',
+      },
+    ],
   },
 ];
 
@@ -1008,6 +1209,30 @@ export const INTERACTIVE_OBJECTS: InteractiveObject[] = [
       id: 'notebook_page_4',
       title: "Grandfather's Notebook (Page 4)",
       text: 'Entry 4 — The Founding Blueprint (To Young Tobi): If you ever read this in my old West Bank workshop, know that the strongest pipe in Aqualand is the bond between our neighbours—from Emeka’s forge to Nurse Funke’s clinic.',
+    },
+  },
+  {
+    id: 'grove_shrine',
+    name: "The Elder's Hidden Grove Spring",
+    type: 'grove_shrine',
+    area: 'forest_trail',
+    position: [12, 0, 35],
+    status: 'damaged',
+    prompt: "Press E to restore The Elder's Hidden Grove Spring",
+    puzzleType: 'valve_config',
+  },
+  {
+    id: 'stand_memories',
+    name: 'Oja Market Memory Lantern Stand',
+    type: 'lore_plaque',
+    area: 'market_quarter',
+    position: [26, 0, 19],
+    status: 'working',
+    prompt: 'Press E to read Oja Market Memory Lantern Stand',
+    noteContent: {
+      id: 'story_marketplace_memories',
+      title: 'Marketplace Memories — Oja Lantern Stand',
+      text: 'MARKET GUILD DEDICATION: "Since 1978, Oja Market has shared food, lantern light, and cool borehole water from sunrise bell to evening song. Each brass drop hung here honors the traders who carried water for elders during the lean years—until the spring sang again."',
     },
   },
 ];

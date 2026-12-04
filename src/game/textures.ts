@@ -38,6 +38,7 @@ export interface WorldTextures {
   brushedMetal: THREE.CanvasTexture;
   waterNormal: THREE.CanvasTexture;
   contactShadow: THREE.CanvasTexture;
+  sparkSprite: THREE.CanvasTexture;
   dispose: () => void;
 }
 
@@ -168,6 +169,19 @@ export function createWorldTextures(renderer: THREE.WebGLRenderer): WorldTexture
   const contactShadow = new THREE.CanvasTexture(shadC);
   contactShadow.needsUpdate = true;
 
+  // 10. Radial Glowing Spark Sprite for Flash Turbo Trails
+  const [spC, spCtx] = createCanvas(64);
+  const spGrad = spCtx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  spGrad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  spGrad.addColorStop(0.35, 'rgba(255, 240, 180, 0.85)');
+  spGrad.addColorStop(0.7, 'rgba(125, 211, 252, 0.35)');
+  spGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  spCtx.fillStyle = spGrad;
+  spCtx.fillRect(0, 0, 64, 64);
+  const sparkSprite = new THREE.CanvasTexture(spC);
+  sparkSprite.colorSpace = THREE.SRGBColorSpace;
+  sparkSprite.needsUpdate = true;
+
   return {
     grass,
     dirt,
@@ -178,6 +192,7 @@ export function createWorldTextures(renderer: THREE.WebGLRenderer): WorldTexture
     brushedMetal,
     waterNormal,
     contactShadow,
+    sparkSprite,
     dispose: () => {
       grass.dispose();
       dirt.dispose();
@@ -188,6 +203,7 @@ export function createWorldTextures(renderer: THREE.WebGLRenderer): WorldTexture
       brushedMetal.dispose();
       waterNormal.dispose();
       contactShadow.dispose();
+      sparkSprite.dispose();
     },
   };
 }

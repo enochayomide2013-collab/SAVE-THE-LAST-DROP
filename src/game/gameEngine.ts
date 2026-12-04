@@ -71,6 +71,9 @@ const _moveDir = new THREE.Vector3();
 const _camTarget = new THREE.Vector3();
 const _desiredCamPos = new THREE.Vector3();
 const _upAxis = new THREE.Vector3(0, 1, 0);
+const _velDir = new THREE.Vector3();
+const _backVec = new THREE.Vector3();
+const _tempColor = new THREE.Color();
 const _skyClear = new THREE.Color(0x7cc4eb);
 const _skySunset = new THREE.Color(0xe88a56);
 const _skyNight = new THREE.Color(0x101c33);
@@ -138,6 +141,7 @@ export class GameEngine {
   private turboTrailPoints!: THREE.Points;
   private streakLines!: THREE.LineSegments;
   private afterimageMeshes: THREE.Mesh[] = [];
+  private turboShockRings: THREE.Mesh[] = [];
   private posHistory: THREE.Vector3[] = [];
   private missionTrailEnabled = true;
   private missionTargetPos: THREE.Vector3 | null = null;
@@ -248,21 +252,29 @@ export class GameEngine {
     this.scanRing.visible = false;
     this.scene.add(this.scanRing);
 
-    // Flash Turbo / Flight speed-streak particles
-    const trailCount = 48;
+    // Flash Turbo / Flight glowing additive spark particles
+    const trailCount = 120;
     const trailPos = new Float32Array(trailCount * 3);
+    const trailColors = new Float32Array(trailCount * 3);
     for (let i = 0; i < trailCount; i++) {
-      trailPos[i * 3] = (Math.random() - 0.5) * 1.4;
-      trailPos[i * 3 + 1] = Math.random() * 1.8;
-      trailPos[i * 3 + 2] = (Math.random() - 0.5) * 1.4;
+      trailPos[i * 3] = (Math.random() - 0.5) * 1.8;
+      trailPos[i * 3 + 1] = 0.2 + Math.random() * 1.6;
+      trailPos[i * 3 + 2] = (Math.random() - 0.5) * 1.8;
+      _tempColor.setHex(i % 3 === 0 ? 0xfef08a : i % 3 === 1 ? 0x38bdf8 : 0xfacc15);
+      trailColors[i * 3] = _tempColor.r;
+      trailColors[i * 3 + 1] = _tempColor.g;
+      trailColors[i * 3 + 2] = _tempColor.b;
     }
     const trailGeo = new THREE.BufferGeometry();
     trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
+    trailGeo.setAttribute('color', new THREE.BufferAttribute(trailColors, 3));
     const trailMat = new THREE.PointsMaterial({
-      color: 0xfacc15,
-      size: 0.16,
+      map: this.textures.sparkSprite,
+      vertexColors: true,
+      size: 0.42,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     this.turboTrailPoints = new THREE.Points(trailGeo, trailMat);
@@ -270,25 +282,38 @@ export class GameEngine {
     this.scene.add(this.turboTrailPoints);
 
     // Directional 3D Light Streak Lines for 677 MPH Flash Turbo
-    const streakCount = 36;
+    const streakCount = 64;
     const streakPositions = new Float32Array(streakCount * 6);
+    const streakColors = new Float32Array(streakCount * 6);
     for (let i = 0; i < streakCount; i++) {
-      const ox = (Math.random() - 0.5) * 2.4;
-      const oy = 0.2 + Math.random() * 1.7;
-      const oz = (Math.random() - 0.5) * 2.4;
+      const ox = (Math.random() - 0.5) * 2.6;
+      const oy = 0.2 + Math.random() * 1.8;
+      const oz = (Math.random() - 0.5) * 2.6;
       streakPositions[i * 6] = ox;
       streakPositions[i * 6 + 1] = oy;
       streakPositions[i * 6 + 2] = oz;
       streakPositions[i * 6 + 3] = ox;
       streakPositions[i * 6 + 4] = oy;
       streakPositions[i * 6 + 5] = oz - 2.2;
+
+      _tempColor.setHex(i % 2 === 0 ? 0xfef08a : 0x38bdf8);
+      streakColors[i * 6] = _tempColor.r;
+      streakColors[i * 6 + 1] = _tempColor.g;
+      streakColors[i * 6 + 2] = _tempColor.b;
+      _tempColor.setHex(0xffffff);
+      streakColors[i * 6 + 3] = _tempColor.r;
+      streakColors[i * 6 + 4] = _tempColor.g;
+      streakColors[i * 6 + 5] = _tempColor.b;
     }
     const streakGeo = new THREE.BufferGeometry();
     streakGeo.setAttribute('position', new THREE.BufferAttribute(streakPositions, 3));
+    streakGeo.setAttribute('color', new THREE.BufferAttribute(streakColors, 3));
     const streakMat = new THREE.LineBasicMaterial({
-      color: 0xfef08a,
+      vertexColors: true,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
     });
     this.streakLines = new THREE.LineSegments(streakGeo, streakMat);
     this.streakLines.visible = false;
@@ -296,17 +321,34 @@ export class GameEngine {
 
     // Translucent Afterimage Ghost Trail for Flash Turbo motion blur
     const ghostGeo = new THREE.CapsuleGeometry(0.28, 0.85, 4, 8);
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 12; i++) {
       const ghostMat = new THREE.MeshBasicMaterial({
         color: i % 2 === 0 ? 0xfacc15 : 0x38bdf8,
         transparent: true,
-        opacity: Math.max(0.08, 0.55 - i * 0.048),
+        opacity: Math.max(0.06, 0.58 - i * 0.044),
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
       const ghost = new THREE.Mesh(ghostGeo, ghostMat);
       ghost.visible = false;
       this.scene.add(ghost);
       this.afterimageMeshes.push(ghost);
+    }
+
+    // Sonic Shockwave Rings expanding behind Tobi in Flash Turbo mode
+    const ringGeo = new THREE.TorusGeometry(0.95, 0.055, 8, 28);
+    for (let i = 0; i < 2; i++) {
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: i === 0 ? 0xfef08a : 0x38bdf8,
+        transparent: true,
+        opacity: 0.75,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.visible = false;
+      this.scene.add(ring);
+      this.turboShockRings.push(ring);
     }
 
     // 3D Guiding Mission Trail Nodes & Destination Beacon
@@ -1111,11 +1153,22 @@ export class GameEngine {
       this.tobi.bodyPivot.position.y = Math.sin(t * 2) * 0.015;
     }
 
-    // Flash Turbo / Flight speed trail particles, light streaks & motion-blur afterimages
+    // Animated Flash Turbo / Flight speed trail particles, light streaks, shock rings & afterimages
     const showTrail = this.turboActive || (this.flightActive && horizSpeed > 6);
-    const movingFast = horizSpeed > 2.5;
+    const movingFast = horizSpeed > 1.5;
+    const speedRatio = THREE.MathUtils.clamp(this.speedMph / 677, 0, 1);
+    const elapsed = this.clock.elapsedTime;
+
     this.turboTrailPoints.visible = showTrail;
-    this.streakLines.visible = this.turboActive && movingFast;
+    this.streakLines.visible = this.turboActive;
+
+    // Velocity-aligned backward vector (falls back to character facing direction when idle)
+    if (movingFast) {
+      _velDir.set(this.tobiVel.x, 0, this.tobiVel.z).normalize();
+      _backVec.copy(_velDir).negate();
+    } else {
+      _backVec.set(-Math.sin(this.tobiRotY), 0, -Math.cos(this.tobiRotY));
+    }
 
     if (this.turboActive && movingFast) {
       this.posHistory.unshift(this.tobiPos.clone());
@@ -1129,32 +1182,12 @@ export class GameEngine {
           ghost.visible = true;
           ghost.position.set(hist.x, hist.y + 0.9, hist.z);
           ghost.rotation.y = this.tobiRotY;
-          const shrink = Math.max(0.45, 1.0 - i * 0.055);
+          const shrink = Math.max(0.4, 1.0 - i * 0.048);
           ghost.scale.set(shrink, shrink, shrink);
         } else {
           ghost.visible = false;
         }
       }
-
-      // Directional 3D light streak lines flying backward from Tobi
-      this.streakLines.position.copy(this.tobiPos);
-      const sPos = this.streakLines.geometry.attributes.position as THREE.BufferAttribute;
-      const backX = -Math.sin(this.tobiRotY);
-      const backZ = -Math.cos(this.tobiRotY);
-      const streakLen = 3.2;
-      for (let i = 0; i < sPos.count / 2; i++) {
-        let sx = sPos.getX(i * 2) + backX * dt * 38;
-        let sy = sPos.getY(i * 2);
-        let sz = sPos.getZ(i * 2) + backZ * dt * 38;
-        if (Math.hypot(sx, sz) > 5.5) {
-          sx = (Math.random() - 0.5) * 2.2;
-          sy = 0.25 + Math.random() * 1.6;
-          sz = (Math.random() - 0.5) * 2.2;
-        }
-        sPos.setXYZ(i * 2, sx, sy, sz);
-        sPos.setXYZ(i * 2 + 1, sx + backX * streakLen, sy, sz + backZ * streakLen);
-      }
-      sPos.needsUpdate = true;
     } else {
       this.posHistory = [];
       for (const ghost of this.afterimageMeshes) {
@@ -1162,21 +1195,75 @@ export class GameEngine {
       }
     }
 
+    // Animated Directional Light Streaks & Pulsing Sonic Shock Rings whenever Flash Turbo is enabled
+    if (this.turboActive) {
+      this.streakLines.position.copy(this.tobiPos);
+      const sPos = this.streakLines.geometry.attributes.position as THREE.BufferAttribute;
+      const streakLen = 1.2 + speedRatio * 4.0;
+      const streakSpeed = 12 + speedRatio * 44;
+      for (let i = 0; i < sPos.count / 2; i++) {
+        let sx = sPos.getX(i * 2) + _backVec.x * dt * streakSpeed;
+        let sy = sPos.getY(i * 2) + (movingFast ? 0 : Math.sin(elapsed * 8 + i) * dt * 0.8);
+        let sz = sPos.getZ(i * 2) + _backVec.z * dt * streakSpeed;
+        if (Math.hypot(sx, sz) > 5.8 || sy < 0.1 || sy > 2.3) {
+          const swirl = elapsed * 6 + i * 0.45;
+          const rad = movingFast ? 1.3 : 0.75 + Math.sin(elapsed * 4 + i) * 0.25;
+          sx = movingFast ? (Math.random() - 0.5) * 2.6 : Math.cos(swirl) * rad;
+          sy = 0.2 + Math.random() * 1.75;
+          sz = movingFast ? (Math.random() - 0.5) * 2.6 : Math.sin(swirl) * rad;
+        }
+        sPos.setXYZ(i * 2, sx, sy, sz);
+        sPos.setXYZ(i * 2 + 1, sx + _backVec.x * streakLen, sy, sz + _backVec.z * streakLen);
+      }
+      sPos.needsUpdate = true;
+
+      for (let i = 0; i < this.turboShockRings.length; i++) {
+        const ring = this.turboShockRings[i];
+        ring.visible = true;
+        const phase = (elapsed * (movingFast ? 2.6 : 1.1) + i * 0.5) % 1;
+        const backOffset = movingFast ? phase * (1.2 + speedRatio * 2.5) : 0;
+        ring.position.set(
+          this.tobiPos.x + _backVec.x * backOffset,
+          this.tobiPos.y + 0.95,
+          this.tobiPos.z + _backVec.z * backOffset,
+        );
+        ring.rotation.set(0, Math.atan2(_backVec.x, _backVec.z), elapsed * 4);
+        const rScale = 0.65 + phase * (0.95 + speedRatio * 0.6);
+        ring.scale.set(rScale, rScale, rScale);
+        (ring.material as THREE.MeshBasicMaterial).opacity = (1 - phase) * (movingFast ? 0.65 : 0.32);
+      }
+    } else {
+      for (const ring of this.turboShockRings) {
+        ring.visible = false;
+      }
+    }
+
     if (showTrail) {
       this.turboTrailPoints.position.copy(this.tobiPos);
       const tMat = this.turboTrailPoints.material as THREE.PointsMaterial;
-      tMat.color.setHex(this.turboActive ? 0xfacc15 : 0x38bdf8);
+      tMat.size = this.turboActive ? 0.34 + speedRatio * 0.22 : 0.28;
       const posAttr = this.turboTrailPoints.geometry.attributes.position as THREE.BufferAttribute;
-      const backX = -Math.sin(this.tobiRotY);
-      const backZ = -Math.cos(this.tobiRotY);
+      const pSpeed = this.turboActive ? 8 + speedRatio * 24 : 9;
       for (let i = 0; i < posAttr.count; i++) {
-        let px = posAttr.getX(i) + backX * dt * (this.turboActive ? 22 : 8);
-        let py = posAttr.getY(i) + (Math.random() - 0.5) * dt * 2;
-        let pz = posAttr.getZ(i) + backZ * dt * (this.turboActive ? 22 : 8);
-        if (Math.hypot(px, pz) > 4.2 || py < 0 || py > 2.2) {
-          px = (Math.random() - 0.5) * 1.0;
-          py = 0.25 + Math.random() * 1.4;
-          pz = (Math.random() - 0.5) * 1.0;
+        let px = posAttr.getX(i);
+        let py = posAttr.getY(i);
+        let pz = posAttr.getZ(i);
+        if (this.turboActive && !movingFast) {
+          // Animated orbiting charge aura when standing ready in Flash Turbo
+          const angle = elapsed * 4.5 + i * 0.35;
+          const r = 0.55 + (i % 5) * 0.14;
+          px = Math.cos(angle) * r;
+          pz = Math.sin(angle) * r;
+          py = 0.2 + ((elapsed * 1.4 + i * 0.11) % 1.8);
+        } else {
+          px += _backVec.x * dt * pSpeed;
+          py += (Math.random() - 0.5) * dt * 2.2;
+          pz += _backVec.z * dt * pSpeed;
+          if (Math.hypot(px, pz) > 4.8 || py < 0.05 || py > 2.4) {
+            px = (Math.random() - 0.5) * 1.3;
+            py = 0.2 + Math.random() * 1.6;
+            pz = (Math.random() - 0.5) * 1.3;
+          }
         }
         posAttr.setXYZ(i, px, py, pz);
       }
@@ -1205,17 +1292,22 @@ export class GameEngine {
     const minCamY = groundHeightAt(cx, cz) + 0.65;
     _desiredCamPos.set(cx, Math.max(cy, minCamY), cz);
 
+    const turboRatio = this.turboActive ? THREE.MathUtils.clamp(this.speedMph / 677, 0, 1) : 0;
     if (this.camShake > 0) {
       _desiredCamPos.x += (Math.random() - 0.5) * this.camShake;
       _desiredCamPos.y += (Math.random() - 0.5) * this.camShake;
       this.camShake = Math.max(0, this.camShake - dt * 1.5);
+    } else if (turboRatio > 0.3) {
+      const microJitter = (turboRatio - 0.3) * 0.045;
+      _desiredCamPos.x += (Math.random() - 0.5) * microJitter;
+      _desiredCamPos.y += (Math.random() - 0.5) * microJitter;
     }
 
     const dampFactor = 1 - Math.exp(-16 * dt);
     this.camera.position.lerp(_desiredCamPos, dampFactor);
     this.camera.lookAt(_camTarget);
 
-    const turboKick = this.turboActive && this.speedMph > 120 ? 16.0 : 0;
+    const turboKick = this.turboActive ? 4.0 + turboRatio * 14.0 : 0;
     const runKick = !turboKick && this.isCurrentlyRunning ? 5.5 : 0;
     const targetFov = this.settings.cameraFov + turboKick + runKick;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
