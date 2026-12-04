@@ -25,6 +25,7 @@ import {
   Flame,
   Wind,
   Route,
+  Smartphone,
 } from 'lucide-react';
 import {
   Mission,
@@ -67,6 +68,8 @@ interface HUDProps {
   onOpenInventory: () => void;
   onOpenJournal: () => void;
   onOpenMap: () => void;
+  onOpenPhone?: () => void;
+  unreadNewsCount?: number;
   onOpenSettings: () => void;
   onOpenPause: () => void;
   onInteractClick: () => void;
@@ -103,6 +106,8 @@ export const HUD: React.FC<HUDProps> = ({
   onOpenInventory,
   onOpenJournal,
   onOpenMap,
+  onOpenPhone,
+  unreadNewsCount,
   onOpenSettings,
   onOpenPause,
   onInteractClick,
@@ -602,6 +607,22 @@ export const HUD: React.FC<HUDProps> = ({
                 title="Map (M)"
               >
                 <MapIcon className="w-4 h-4" />
+              </button>
+
+              <button
+                onClick={() => {
+                  soundManager.playClick();
+                  onOpenPhone?.();
+                }}
+                className="relative p-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-xl transition-colors"
+                title="Tobi's Smartphone & Emergency 911 (P)"
+              >
+                <Smartphone className="w-4 h-4 text-cyan-400" />
+                {(unreadNewsCount ?? 0) > 0 && (
+                  <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] px-1 items-center justify-center rounded-full bg-rose-500 text-[10px] font-bold text-white shadow">
+                    {unreadNewsCount}
+                  </span>
+                )}
               </button>
 
               <button

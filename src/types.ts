@@ -123,6 +123,27 @@ export interface StoryDiscovery {
   speaker?: string;
 }
 
+export interface NewsArticle {
+  id: string;
+  time: string;
+  timestamp: number;
+  category: string;
+  title: string;
+  content: string;
+  urgent?: boolean;
+  read?: boolean;
+}
+
+export interface EmergencyDisasterEvent {
+  id: string;
+  title: string;
+  district: string;
+  type: 'robbery' | 'fire' | 'sluice' | 'turbine' | 'pipe';
+  pos: [number, number, number];
+  description: string;
+  resolved: boolean;
+}
+
 export interface DialogueChoice {
   id?: string;
   label: string;

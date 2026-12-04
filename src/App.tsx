@@ -9,6 +9,7 @@ import {
   ChallengeId,
   ChapterId,
   DialogueChoice,
+  EmergencyDisasterEvent,
   GameMode,
   GameSaveData,
   GameSettings,
@@ -16,6 +17,7 @@ import {
   InteractiveObject,
   InventoryItem,
   MedalRank,
+  NewsArticle,
   NPCData,
   NPCLoreTopic,
   StoryDiscovery,
@@ -107,6 +109,53 @@ function computeUnlockedAreas(missionId: number, storyCompleted: boolean): AreaI
   if (missionId >= 6) unlocked.push('hilltop_reservoir');
   return unlocked;
 }
+
+const INITIAL_NEWS_ARTICLES: NewsArticle[] = [
+  {
+    id: 'news_init_1',
+    time: '10 mins ago',
+    timestamp: Date.now() - 600000,
+    category: 'BREAKING CRIME',
+    title: 'ARMED HEIST ALERT: Syndicate Robbers Spotted Near Market Vaults',
+    content:
+      'Village constables report armed activity around Oja Market and Central Bank vaults. Citizens advised to remain vigilant or alert Supersonic responders via Emergency 911.',
+    urgent: true,
+    read: false,
+  },
+  {
+    id: 'news_init_2',
+    time: '25 mins ago',
+    timestamp: Date.now() - 1500000,
+    category: 'EMERGENCY',
+    title: 'WILDFIRE WATCH: Dry Winds Stoke Brush Fire in Savanna Outpost',
+    content:
+      'Acacia ridge fire danger elevated to Red Alert. Emergency sprinklers need immediate pressure calibration to prevent spread into wildlife habitats.',
+    urgent: true,
+    read: false,
+  },
+  {
+    id: 'news_init_3',
+    time: '1 hour ago',
+    timestamp: Date.now() - 3600000,
+    category: 'VILLAGE INFRASTRUCTURE',
+    title: 'Aqualand Water Crisis: Restoration Efforts Underway',
+    content:
+      'Chief Elder Adebayo urges all villagers to support infrastructure engineers repairing cracked mains, filtration tanks, and hilltop reservoirs.',
+    urgent: false,
+    read: true,
+  },
+  {
+    id: 'news_init_4',
+    time: '3 hours ago',
+    timestamp: Date.now() - 10800000,
+    category: 'SPEED DOME',
+    title: 'Mach 3 Challenge: Speed Dome AI Racers Issue Supersonic Gauntlet',
+    content:
+      'Legendary speedsters Sonic, Flash, and Reverse Flash have set new arena records reaching 3,000 MPH. Daring racers can challenge them via the Speed Dome App.',
+    urgent: false,
+    read: true,
+  },
+];
 
 function createFreshSave(settings: GameSettings, gameMode: GameMode = 'story'): GameSaveData {
   return {
@@ -273,6 +322,14 @@ export default function App() {
   const [notification, setNotification] = useState<string | null>(null);
   const notifTimerRef = useRef<number>(0);
 
+  // Smartphone News & 911 Emergency Navigation State
+  const [newsArticles, setNewsArticles] = useState<NewsArticle[]>(INITIAL_NEWS_ARTICLES);
+  const [emergencyWaypoint, setEmergencyWaypoint] = useState<{
+    pos: [number, number, number];
+    label: string;
+    eventId: string;
+  } | null>(null);
+
   // Challenge Mode state
   const [challengeRecords, setChallengeRecords] = useState<
     Record<ChallengeId, ChallengeBestRecord>
@@ -293,6 +350,89 @@ export default function App() {
       setNotification(null);
     }, 4500);
   }, []);
+
+  const pushNewsArticle = useCallback(
+    (article: Omit<NewsArticle, 'id' | 'timestamp'>) => {
+      const newArt: NewsArticle = {
+        ...article,
+        id: `news_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        timestamp: Date.now(),
+        read: false,
+      };
+      setNewsArticles((prev) => [newArt, ...prev]);
+      showNotice(`📱 BREAKING NEWS: ${newArt.title}`);
+      soundManager.playScanPulse();
+    },
+    [showNotice],
+  );
+
+  const pushNewsArticleRef = useRef(pushNewsArticle);
+  pushNewsArticleRef.current = pushNewsArticle;
+
+  const emergencyDisasterEvents: EmergencyDisasterEvent[] = [
+    {
+      id: 'disaster_robbery',
+      title: 'Armed Bank Robbery at Oja Commercial Vault',
+      district: 'Market Quarter',
+      type: 'robbery',
+      pos: [28, 0, 12],
+      description:
+        'Syndicate robbers attempting heist on village reserves! Intercept and launch them using supersonic combat.',
+      resolved:
+        Boolean(saveData.missions.find((m) => m.id === 112)?.completed) ||
+        saveData.achievements.some((a) => a.id === 'bank_protector' && a.unlocked),
+    },
+    {
+      id: 'disaster_fire',
+      title: 'Wildfire Threatening Savanna Wildlife Sanctuary',
+      district: 'Savanna Outpost',
+      type: 'fire',
+      pos: [76, 0, 14],
+      description:
+        'Blaze spreading along the acacia ridge. Activate high-pressure fireline sprinklers to protect lions and antelopes.',
+      resolved: saveData.repairedObjectIds.includes('bushfire_barrier'),
+    },
+    {
+      id: 'disaster_sluice',
+      title: 'Delta Tidal Sluice Gate Jam',
+      district: 'River Delta',
+      type: 'sluice',
+      pos: [-42, 0, 92],
+      description:
+        'Tidal locks blocked by river silt and debris. Clear hydraulic sluice to prevent saltwater backflow and fish kill.',
+      resolved: saveData.repairedObjectIds.includes('delta_lock'),
+    },
+    {
+      id: 'disaster_turbine',
+      title: 'High-Altitude Wind Turbine Over-Torque',
+      district: 'Windmill Valley',
+      type: 'turbine',
+      pos: [-68, 0, -62],
+      description:
+        'Gale-force mountain gusts threatening turbine generator. Calibrate pressure pump and pitch angles.',
+      resolved: saveData.repairedObjectIds.includes('windmill_generator'),
+    },
+    {
+      id: 'disaster_pipe',
+      title: 'Main Riverbank Feeder Pipe Rupture',
+      district: 'Riverbank',
+      type: 'pipe',
+      pos: [-22, 0, 8],
+      description:
+        'High-volume main pipe fractured beneath the riverbank walkway, gushing 95 L/min of vital village water.',
+      resolved: saveData.repairedObjectIds.includes('pipe_river'),
+    },
+  ];
+
+  // Auto-clear active emergency waypoint if resolved
+  useEffect(() => {
+    if (!emergencyWaypoint) return;
+    const evt = emergencyDisasterEvents.find((e) => e.id === emergencyWaypoint.eventId);
+    if (evt?.resolved) {
+      setEmergencyWaypoint(null);
+      showNotice(`✅ ${evt.title} has been resolved! Route cleared.`);
+    }
+  }, [emergencyWaypoint, emergencyDisasterEvents, showNotice]);
 
   const persistStorySave = useCallback((nextData: GameSaveData) => {
     if (nextData.gameMode !== 'story') return;
@@ -335,9 +475,15 @@ export default function App() {
     saveData.settings,
   ]);
 
-  // Sync active mission waypoint to 3D guiding mission trail
+  // Sync active mission waypoint or emergency disaster route to 3D guiding mission trail
   useEffect(() => {
     if (!engineRef.current || !sessionActive) return;
+
+    if (emergencyWaypoint) {
+      engineRef.current.setMissionWaypoint(emergencyWaypoint.pos, emergencyWaypoint.label);
+      return;
+    }
+
     if (saveData.gameMode !== 'story' || saveData.storyCompleted) {
       engineRef.current.setMissionWaypoint(null, null);
       return;
@@ -378,6 +524,7 @@ export default function App() {
     }
   }, [
     sessionActive,
+    emergencyWaypoint,
     saveData.gameMode,
     saveData.storyCompleted,
     saveData.currentMissionId,
@@ -813,6 +960,14 @@ export default function App() {
           completeObjectives(['sq12_1', 'sq12_2']);
           unlockAchievement('bank_protector');
           showNotice('Armed robber intercepted and launched away with Supersonic power!');
+          pushNewsArticleRef.current({
+            time: 'Just now',
+            category: 'BREAKING CRIME',
+            title: 'HIGH-SPEED POLICE CHASE: Armed Robbers Intercepted & Launched into Orbit',
+            content:
+              'Aqualand Security forces report an armed robbery gang targeting the Central Bank & Oja Market was intercepted by Tobi at supersonic speed. Vault reserves secured!',
+            urgent: true,
+          });
         },
         onStateTick: (tick) => {
           setCurrentArea(tick.area);
@@ -1008,6 +1163,14 @@ export default function App() {
         },
         1,
       );
+      pushNewsArticle({
+        time: 'Just now',
+        category: 'INFRASTRUCTURE',
+        title: 'RIVERBANK FEEDER SEALED: 95 L/min Water Loss Halted',
+        content:
+          'Farmer Musa confirms the fractured main pipe along the riverbank has been sealed with high-torque gaskets, restoring system pressure to downstream farms.',
+        urgent: false,
+      });
     }
     if (id === 'filter_station') {
       recordDiscovery(
@@ -1072,6 +1235,14 @@ export default function App() {
         2,
       );
       unlockAchievement('wildlife_savior');
+      pushNewsArticle({
+        time: 'Just now',
+        category: 'ENVIRONMENT',
+        title: 'SAVANNA FIRE EXTINGUISHED: Lions and Antelope Protected',
+        content:
+          'Ranger Binta confirms high-pressure fireline sprinklers suppressed the acacia ridge bushfire. Wildlife corridor secured and watering holes protected.',
+        urgent: true,
+      });
     }
     if (id === 'delta_lock') {
       recordDiscovery(
@@ -1086,6 +1257,14 @@ export default function App() {
         2,
       );
       unlockAchievement('delta_master');
+      pushNewsArticle({
+        time: 'Just now',
+        category: 'DELTA CRISIS',
+        title: 'RIVER DELTA SLUICE CLEARED: Fish Migration Restored',
+        content:
+          'Fisherman Jamil reports tidal sluice gates unblocked. Saltwater surge stopped, preserving village irrigation and delta fisheries.',
+        urgent: false,
+      });
     }
     if (id === 'windmill_generator') {
       recordDiscovery(
@@ -1100,6 +1279,14 @@ export default function App() {
         3,
       );
       unlockAchievement('wind_power');
+      pushNewsArticle({
+        time: 'Just now',
+        category: 'ENERGY & POWER',
+        title: 'WINDMILL VALLEY TURBINES ONLINE: Clean Power Surges',
+        content:
+          'Renewable alpine generators reached synchronized frequency, transmitting high-voltage clean energy straight into Aqualand pump networks.',
+        urgent: false,
+      });
     }
 
     unlockAchievement('first_repair');
@@ -1555,6 +1742,8 @@ export default function App() {
           onOpenInventory={() => setGameState('inventory')}
           onOpenJournal={() => setGameState('journal')}
           onOpenMap={() => setGameState('map')}
+          onOpenPhone={() => setGameState('phone')}
+          unreadNewsCount={newsArticles.filter((a) => !a.read).length}
           onOpenSettings={() => {
             setReturnStateAfterSubmenu('playing');
             setGameState('settings');
@@ -1622,21 +1811,56 @@ export default function App() {
               showNotice(`Racing against ${racer.name} at 2,900 MPH limit!`);
             }
             unlockAchievement('supersonic_champion');
+            pushNewsArticle({
+              time: 'Just now',
+              category: 'SPEED DOME',
+              title: `SPEED DOME VICTORY: Tobi Beats ${racer.name} at 2,900+ MPH!`,
+              content: `Aqualand Speed Dome officials confirm historic victory! Tobi clocked Mach 3+ velocities against supersonic AI legend ${racer.name}, shattering track records!`,
+              urgent: false,
+            });
           }}
           onClose={() => setGameState('playing')}
         />
       )}
 
-      {/* Tobi's Smartphone Modal (14 Apps & Atomic Strike) */}
+      {/* Tobi's Smartphone Modal (16 Apps, Live News Push, Emergency 911 & Atomic Strike) */}
       {gameState === 'phone' && (
         <SmartphoneModal
           currentArea={currentArea}
+          playerPos={saveData.playerPos}
           waterQuality={saveData.waterSim.waterQualityPct}
           communitySupply={saveData.waterSim.communitySupplyPct}
           weather={saveData.weather}
+          articles={newsArticles}
+          activeEmergencyId={emergencyWaypoint?.eventId ?? null}
+          emergencyEvents={emergencyDisasterEvents}
           onTriggerNuclearStrike={(target) => {
             engineRef.current?.triggerNuclearBlast(target);
             showNotice(`CATACLYSMIC WARNING: Atomic Bomb launched at ${target}!`);
+            pushNewsArticle({
+              time: 'Just now',
+              category: 'CATACLYSMIC ALERT',
+              title: `ATOMIC DETONATION: Warhead Impacts ${target}`,
+              content: `Civil Defense sirens wailing across Aqualand! A cataclysmic atomic strike has detonated at ${target}. Citizens urged to seek deep shelter! Radiation dampers active.`,
+              urgent: true,
+            });
+          }}
+          onNavigateToDisaster={(pos, label, eventId) => {
+            setEmergencyWaypoint({ pos, label, eventId });
+            engineRef.current?.setMissionWaypoint(pos, label);
+            showNotice(`🚨 Emergency route locked to ${label}! Follow the 3D trail.`);
+          }}
+          onClearEmergencyNavigation={() => {
+            setEmergencyWaypoint(null);
+            showNotice('Emergency navigation cleared. Returning to normal guide.');
+          }}
+          onMarkArticleRead={(articleId) => {
+            setNewsArticles((prev) =>
+              prev.map((a) => (a.id === articleId ? { ...a, read: true } : a)),
+            );
+          }}
+          onOpenSpeedArena={() => {
+            setGameState('speed_arena');
           }}
           onClose={() => setGameState('playing')}
         />
