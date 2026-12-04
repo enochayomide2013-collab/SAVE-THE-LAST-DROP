@@ -310,6 +310,7 @@ export default function App() {
   const [turboActive, setTurboActive] = useState(false);
   const [flightActive, setFlightActive] = useState(false);
   const [speedMph, setSpeedMph] = useState(0);
+  const [speedLimitMph, setSpeedLimitMph] = useState<number>(saveData.settings.maxSpeedLimitMph ?? 2000);
   const [missionTrailEnabled, setMissionTrailEnabled] = useState(true);
   const [missionTargetLabel, setMissionTargetLabel] = useState<string | null>(null);
   const [missionTargetDist, setMissionTargetDist] = useState(0);
@@ -453,6 +454,23 @@ export default function App() {
       });
     },
     [persistStorySave],
+  );
+
+  const handleSetSpeedLimit = useCallback(
+    (limit: number) => {
+      const clamped = Math.max(200, Math.min(2500, Math.round(limit)));
+      setSpeedLimitMph(clamped);
+      engineRef.current?.setSpeedLimit(clamped);
+      updateGameData((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          maxSpeedLimitMph: clamped,
+        },
+      }));
+      showNotice(`⚡ Flash Turbo Speed Governor set to ${clamped} MPH!`);
+    },
+    [updateGameData, showNotice],
   );
 
   // Sync world visual state into 3D engine
@@ -978,6 +996,7 @@ export default function App() {
           setTurboActive(tick.turboActive);
           setFlightActive(tick.flightActive);
           setSpeedMph(tick.speedMph);
+          setSpeedLimitMph(tick.speedLimitMph);
           setMissionTrailEnabled(tick.missionTrailEnabled);
           setMissionTargetLabel(tick.missionTargetLabel);
           setMissionTargetDist(tick.missionTargetDist);
@@ -1744,6 +1763,8 @@ export default function App() {
           onOpenMap={() => setGameState('map')}
           onOpenPhone={() => setGameState('phone')}
           unreadNewsCount={newsArticles.filter((a) => !a.read).length}
+          speedLimitMph={speedLimitMph}
+          onSetSpeedLimit={handleSetSpeedLimit}
           onOpenSettings={() => {
             setReturnStateAfterSubmenu('playing');
             setGameState('settings');
@@ -1834,6 +1855,8 @@ export default function App() {
           articles={newsArticles}
           activeEmergencyId={emergencyWaypoint?.eventId ?? null}
           emergencyEvents={emergencyDisasterEvents}
+          speedLimitMph={speedLimitMph}
+          onSetSpeedLimit={handleSetSpeedLimit}
           onTriggerNuclearStrike={(target) => {
             engineRef.current?.triggerNuclearBlast(target);
             showNotice(`CATACLYSMIC WARNING: Atomic Bomb launched at ${target}!`);
@@ -1993,9 +2016,13 @@ export default function App() {
       {gameState === 'settings' && (
         <SettingsModal
           settings={saveData.settings}
-          onUpdateSettings={(newSets) =>
-            updateGameData((prev) => ({ ...prev, settings: newSets }))
-          }
+          onUpdateSettings={(newSets) => {
+            updateGameData((prev) => ({ ...prev, settings: newSets }));
+            if (newSets.maxSpeedLimitMph !== undefined) {
+              setSpeedLimitMph(newSets.maxSpeedLimitMph);
+              engineRef.current?.setSpeedLimit(newSets.maxSpeedLimitMph);
+            }
+          }}
           onClose={() => setGameState(returnStateAfterSubmenu)}
         />
       )}

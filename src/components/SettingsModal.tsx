@@ -2,7 +2,7 @@
  * Settings Modal with Audio, Camera, Graphics Presets, Accessibility, and Key Remapping
  */
 import React, { useEffect, useState } from 'react';
-import { X, Settings as SettingsIcon } from 'lucide-react';
+import { X, Settings as SettingsIcon, Gauge, Flame } from 'lucide-react';
 import { GameSettings, KeyBindings } from '../types';
 import { DEFAULT_KEY_BINDINGS } from '../game/gameData';
 import { soundManager } from '../audio/soundManager';
@@ -279,6 +279,72 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 />
                 <span>Subtitles Enabled</span>
               </label>
+            </div>
+
+            {/* Flash Turbo Speed Governor Limiter */}
+            <div className="bg-slate-800/50 p-4 rounded-xl border border-amber-500/40 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center space-x-2">
+                  <div className="p-1.5 bg-amber-950/80 rounded-lg border border-amber-500/50 text-amber-400">
+                    <Gauge className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-bold text-white flex items-center space-x-1.5">
+                      <span>Flash Turbo Speed Governor</span>
+                      <Flame className="w-3.5 h-3.5 text-amber-400" />
+                    </h4>
+                    <p className="text-[11px] text-slate-400">
+                      Configure maximum Turbo velocity limit (200 - 2,500 MPH)
+                    </p>
+                  </div>
+                </div>
+                <div className="font-mono text-sm font-extrabold text-amber-300 bg-amber-950/80 px-3 py-1 rounded-xl border border-amber-500/40">
+                  {settings.maxSpeedLimitMph ?? 2000} MPH
+                </div>
+              </div>
+
+              {/* Preset Buttons */}
+              <div className="flex items-center space-x-2 pt-1">
+                <span className="text-[11px] font-semibold text-slate-400">Presets:</span>
+                {[500, 1000, 2000, 2500].map((preset) => {
+                  const active = (settings.maxSpeedLimitMph ?? 2000) === preset;
+                  return (
+                    <button
+                      key={preset}
+                      onClick={() => {
+                        soundManager.playClick();
+                        handleChange('maxSpeedLimitMph', preset);
+                      }}
+                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                        active
+                          ? 'bg-amber-500 text-slate-950 shadow-md ring-1 ring-amber-300'
+                          : 'bg-slate-700 hover:bg-slate-600 text-slate-200'
+                      }`}
+                    >
+                      {preset} MPH{preset === 2500 ? ' (Max)' : ''}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Slider */}
+              <div className="space-y-1">
+                <div className="flex justify-between text-[11px] text-slate-400">
+                  <span>200 MPH (Cruising)</span>
+                  <span>1,000 MPH</span>
+                  <span>2,000 MPH</span>
+                  <span>2,500 MPH (Super-Sonic Limit)</span>
+                </div>
+                <input
+                  type="range"
+                  min="200"
+                  max="2500"
+                  step="50"
+                  value={settings.maxSpeedLimitMph ?? 2000}
+                  onChange={(e) => handleChange('maxSpeedLimitMph', Number(e.target.value))}
+                  className="w-full accent-amber-400 cursor-pointer h-2 bg-slate-700 rounded-lg appearance-none"
+                />
+              </div>
             </div>
           </div>
         ) : (

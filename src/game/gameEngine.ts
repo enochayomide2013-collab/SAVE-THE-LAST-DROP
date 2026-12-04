@@ -46,6 +46,7 @@ export interface EngineStateUpdate {
   turboActive: boolean;
   flightActive: boolean;
   speedMph: number;
+  speedLimitMph: number;
   missionTrailEnabled: boolean;
   missionTargetLabel: string | null;
   missionTargetDist: number;
@@ -118,6 +119,7 @@ export class GameEngine {
   private turboActive = false;
   private flightActive = false;
   private speedMph = 0;
+  private maxTurboSpeedMph = 2000;
   private shiftHeld = false;
   private walkCycle = 0;
   private stepTimer = 0;
@@ -840,6 +842,17 @@ export class GameEngine {
     if (this.sunLight) {
       this.sunLight.castShadow = shadowsOn;
     }
+    if (settings.maxSpeedLimitMph !== undefined) {
+      this.maxTurboSpeedMph = Math.max(200, Math.min(2500, Math.round(settings.maxSpeedLimitMph)));
+    }
+  }
+
+  public setSpeedLimit(mph: number) {
+    this.maxTurboSpeedMph = Math.max(200, Math.min(2500, Math.round(mph)));
+  }
+
+  public getSpeedLimit(): number {
+    return this.maxTurboSpeedMph;
   }
 
   public toggleFlashlight(): boolean {
@@ -1090,8 +1103,9 @@ export class GameEngine {
 
     const sprinting = wantsSprint && isMoving && !this.exhausted && this.stamina > 0;
     this.isCurrentlyRunning = sprinting || (this.turboActive && isMoving);
+    const turboTargetUnits = (this.maxTurboSpeedMph / 2000.0) * 175.0;
     const targetSpeed = this.turboActive
-      ? 175.0
+      ? turboTargetUnits
       : this.flightActive
       ? sprinting
         ? 18.0
@@ -1139,7 +1153,7 @@ export class GameEngine {
 
     // Flight vs Gravity & Jump
     if (this.flightActive) {
-      const flyVertSpeed = this.turboActive ? 28.0 : 14.0;
+      const flyVertSpeed = this.turboActive ? 14.0 + (this.maxTurboSpeedMph / 2000.0) * 14.0 : 14.0;
       let targetVert = 0;
       if (this.keys[kb.jump]) targetVert += flyVertSpeed;
       if (this.keys[kb.crouch]) targetVert -= flyVertSpeed;
@@ -1168,10 +1182,13 @@ export class GameEngine {
     this.tobi.root.position.copy(this.tobiPos);
     this.tobi.root.rotation.y = this.tobiRotY;
 
-    // Compute display speed in MPH (up to 2,000 MPH Flash Turbo)
+    // Compute display speed in MPH (scales smoothly up to maxTurboSpeedMph)
     const horizSpeed = Math.hypot(this.tobiVel.x, this.tobiVel.z);
     if (this.turboActive && horizSpeed > 1) {
-      this.speedMph = Math.min(2000, Math.round((horizSpeed / 175.0) * 2000));
+      this.speedMph = Math.min(
+        this.maxTurboSpeedMph,
+        Math.round((horizSpeed / turboTargetUnits) * this.maxTurboSpeedMph),
+      );
     } else {
       this.speedMph = Math.round(horizSpeed * 2.237);
     }
@@ -1247,7 +1264,7 @@ export class GameEngine {
     // Animated Flash Turbo / Flight speed trail particles, light streaks, shock rings & afterimages
     const showTrail = this.turboActive || (this.flightActive && horizSpeed > 6);
     const movingFast = horizSpeed > 1.5;
-    const speedRatio = THREE.MathUtils.clamp(this.speedMph / 677, 0, 1);
+    const speedRatio = THREE.MathUtils.clamp(this.speedMph / Math.max(1, this.maxTurboSpeedMph), 0, 1);
     const elapsed = this.clock.elapsedTime;
 
     this.turboTrailPoints.visible = showTrail;
@@ -1406,7 +1423,9 @@ export class GameEngine {
     const minCamY = groundHeightAt(cx, cz) + 0.65;
     _desiredCamPos.set(cx, Math.max(cy, minCamY), cz);
 
-    const turboRatio = this.turboActive ? THREE.MathUtils.clamp(this.speedMph / 677, 0, 1) : 0;
+    const turboRatio = this.turboActive
+      ? THREE.MathUtils.clamp(this.speedMph / Math.max(1, this.maxTurboSpeedMph), 0, 1)
+      : 0;
     if (this.camShake > 0) {
       _desiredCamPos.x += (Math.random() - 0.5) * this.camShake;
       _desiredCamPos.y += (Math.random() - 0.5) * this.camShake;
@@ -1665,6 +1684,7 @@ export class GameEngine {
         turboActive: this.turboActive,
         flightActive: this.flightActive,
         speedMph: this.speedMph,
+        speedLimitMph: this.maxTurboSpeedMph,
         missionTrailEnabled: this.missionTrailEnabled,
         missionTargetLabel: this.missionTargetLabel,
         missionTargetDist,

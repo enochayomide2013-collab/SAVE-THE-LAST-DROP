@@ -38,6 +38,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   shadowsEnabled: true,
   subtitlesEnabled: true,
   dialogueTextSize: 'medium',
+  maxSpeedLimitMph: 2000,
   keyBindings: DEFAULT_KEY_BINDINGS,
 };
 

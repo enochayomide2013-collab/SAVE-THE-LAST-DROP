@@ -246,6 +246,7 @@ export interface GameSettings {
   shadowsEnabled: boolean;
   subtitlesEnabled: boolean;
   dialogueTextSize: 'small' | 'medium' | 'large';
+  maxSpeedLimitMph?: number; // 200..2500 MPH (default 2000)
   keyBindings: KeyBindings;
 }
 

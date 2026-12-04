@@ -31,6 +31,7 @@ import {
   Bell,
   Zap,
   ShieldAlert,
+  Gauge,
 } from 'lucide-react';
 import { EmergencyDisasterEvent, NewsArticle } from '../types';
 import { soundManager } from '../audio/soundManager';
@@ -47,6 +48,8 @@ interface SmartphoneModalProps {
   onTriggerNuclearStrike: (target: string) => void;
   onNavigateToDisaster: (pos: [number, number, number], label: string, eventId: string) => void;
   onClearEmergencyNavigation: () => void;
+  speedLimitMph?: number;
+  onSetSpeedLimit?: (limit: number) => void;
   onMarkArticleRead: (articleId: string) => void;
   onOpenSpeedArena?: () => void;
   onClose: () => void;
@@ -73,6 +76,8 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
   onTriggerNuclearStrike,
   onNavigateToDisaster,
   onClearEmergencyNavigation,
+  speedLimitMph = 2000,
+  onSetSpeedLimit,
   onMarkArticleRead,
   onOpenSpeedArena,
   onClose,
@@ -690,12 +695,89 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
                 </div>
               )}
 
-              {/* Settings App */}
+              {/* Settings App with Live Speed Governor */}
               {activeApp === 'settings' && (
-                <div className="space-y-2 flex-1 text-xs text-slate-300 text-center py-4">
-                  <SettingsIcon className="w-12 h-12 text-slate-400 mx-auto" />
-                  <h4 className="text-sm font-bold text-white">Aqualand OS Settings</h4>
-                  <p className="text-[11px] text-slate-400">Device ID: TOBI-PHONE-8841 • Storage: 128GB / 512GB</p>
+                <div className="space-y-3 flex-1 text-xs text-slate-300 py-2 overflow-y-auto">
+                  <div className="text-center pb-2 border-b border-slate-800">
+                    <SettingsIcon className="w-9 h-9 text-slate-400 mx-auto mb-1" />
+                    <h4 className="text-sm font-bold text-white">Aqualand OS Settings</h4>
+                    <p className="text-[10px] text-slate-400">Device: TOBI-PHONE-8841 • Firmware v3.4</p>
+                  </div>
+
+                  {/* Flash Turbo Speed Governor Card */}
+                  <div className="bg-slate-800/80 border border-amber-500/50 rounded-2xl p-3 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center space-x-2">
+                        <div className="p-1.5 bg-amber-950/80 rounded-lg border border-amber-500/50 text-amber-400">
+                          <Gauge className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <div className="text-xs font-bold text-white flex items-center space-x-1">
+                            <span>Speed Governor</span>
+                            <Flame className="w-3 h-3 text-amber-400" />
+                          </div>
+                          <div className="text-[10px] text-slate-400">Turbo Velocity Limit</div>
+                        </div>
+                      </div>
+                      <span className="font-mono text-xs font-extrabold text-amber-300 bg-amber-950/90 px-2 py-0.5 rounded border border-amber-500/50">
+                        {speedLimitMph} MPH
+                      </span>
+                    </div>
+
+                    {/* Presets */}
+                    <div>
+                      <div className="text-[10px] font-semibold text-slate-400 mb-1">Select Preset:</div>
+                      <div className="grid grid-cols-4 gap-1">
+                        {[500, 1000, 2000, 2500].map((preset) => {
+                          const active = speedLimitMph === preset;
+                          return (
+                            <button
+                              key={preset}
+                              onClick={() => {
+                                soundManager.playClick();
+                                onSetSpeedLimit?.(preset);
+                              }}
+                              className={`py-1.5 px-0.5 rounded-lg text-[10px] font-bold transition-all text-center ${
+                                active
+                                  ? 'bg-amber-500 text-slate-950 shadow-md ring-1 ring-amber-300'
+                                  : 'bg-slate-700 text-slate-200 hover:bg-slate-600'
+                              }`}
+                            >
+                              {preset}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Slider */}
+                    <div>
+                      <div className="flex justify-between text-[10px] text-slate-400 mb-0.5 font-medium">
+                        <span>200 MPH</span>
+                        <span>2,500 MPH</span>
+                      </div>
+                      <input
+                        type="range"
+                        min="200"
+                        max="2500"
+                        step="50"
+                        value={speedLimitMph}
+                        onChange={(e) => onSetSpeedLimit?.(Number(e.target.value))}
+                        className="w-full accent-amber-400 cursor-pointer h-1.5 bg-slate-700 rounded-lg appearance-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="bg-slate-800/50 rounded-xl p-2.5 text-[11px] space-y-1 text-slate-400">
+                    <div className="flex justify-between">
+                      <span>Network:</span>
+                      <span className="text-emerald-400 font-mono font-semibold">Aqualand LTE-Safe</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Battery Health:</span>
+                      <span className="text-emerald-400 font-mono font-semibold">100% (Solar)</span>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
