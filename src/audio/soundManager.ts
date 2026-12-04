@@ -152,6 +152,47 @@ class SoundManager {
     osc.stop(now + 0.13);
   }
 
+  public playSonicBurst(active: boolean) {
+    this.initContext();
+    if (!this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(active ? 320 : 1200, now);
+    filter.frequency.exponentialRampToValueAtTime(active ? 2200 : 240, now + 0.25);
+
+    osc.frequency.setValueAtTime(active ? 180 : 620, now);
+    osc.frequency.exponentialRampToValueAtTime(active ? 980 : 140, now + 0.25);
+    gain.gain.setValueAtTime(0.22, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.29);
+  }
+
+  public playFlightWhoosh(active: boolean) {
+    this.initContext();
+    if (!this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(active ? 240 : 480, now);
+    osc.frequency.exponentialRampToValueAtTime(active ? 540 : 190, now + 0.22);
+    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.25);
+  }
+
   private playSplash(volume = 0.2) {
     if (!this.ctx || !this.sfxGain) return;
     const bufferSize = Math.floor(this.ctx.sampleRate * 0.25);

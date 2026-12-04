@@ -235,6 +235,12 @@ export default function App() {
 
   const [currentArea, setCurrentArea] = useState<AreaId>('village_centre');
   const [stamina, setStamina] = useState(100);
+  const [isRunning, setIsRunning] = useState(false);
+  const [runToggled, setRunToggled] = useState(false);
+  const [exhausted, setExhausted] = useState(false);
+  const [turboActive, setTurboActive] = useState(false);
+  const [flightActive, setFlightActive] = useState(false);
+  const [speedMph, setSpeedMph] = useState(0);
   const [flashlightOn, setFlashlightOn] = useState(false);
   const [interactionPrompt, setInteractionPrompt] = useState<string | null>(null);
   const [currentTarget, setCurrentTarget] = useState<InteractTarget | null>(null);
@@ -660,6 +666,12 @@ export default function App() {
         onStateTick: (tick) => {
           setCurrentArea(tick.area);
           setStamina(tick.stamina);
+          setIsRunning(tick.isRunning);
+          setRunToggled(tick.runToggled);
+          setExhausted(tick.exhausted);
+          setTurboActive(tick.turboActive);
+          setFlightActive(tick.flightActive);
+          setSpeedMph(tick.speedMph);
           setInteractionPrompt(tick.prompt);
           setCurrentTarget(tick.target);
 
@@ -1198,9 +1210,37 @@ export default function App() {
           timeOfDay={saveData.timeOfDay}
           weather={saveData.weather}
           stamina={stamina}
+          isRunning={isRunning}
+          runToggled={runToggled}
+          exhausted={exhausted}
+          turboActive={turboActive}
+          flightActive={flightActive}
+          speedMph={speedMph}
           flashlightOn={flashlightOn}
           notification={notification}
           interactionPrompt={interactionPrompt}
+          onToggleRun={() => {
+            const next = engineRef.current?.toggleRunMode() ?? !runToggled;
+            setRunToggled(next);
+          }}
+          onToggleTurbo={() => {
+            const next = engineRef.current?.toggleTurboMode() ?? !turboActive;
+            setTurboActive(next);
+            showNotice(
+              next
+                ? 'Flash Turbo Activated: Supersonic 677 MPH Mode!'
+                : 'Flash Turbo Deactivated.',
+            );
+          }}
+          onToggleFlight={() => {
+            const next = engineRef.current?.toggleFlightMode() ?? !flightActive;
+            setFlightActive(next);
+            showNotice(
+              next
+                ? 'Flight Mode Enabled: Hold Space to Ascend, Ctrl to Descend.'
+                : 'Flight Mode Disabled.',
+            );
+          }}
           onToggleFlashlight={() => handleUseTool('flashlight')}
           onUseTool={(tool) => handleUseTool(tool)}
           onCycleWeather={() => {

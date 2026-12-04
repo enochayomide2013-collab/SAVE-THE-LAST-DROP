@@ -21,6 +21,9 @@ import {
   Gauge,
   FlaskConical,
   Compass,
+  Zap,
+  Flame,
+  Wind,
 } from 'lucide-react';
 import {
   Mission,
@@ -41,9 +44,18 @@ interface HUDProps {
   timeOfDay: number;
   weather: WeatherType;
   stamina: number;
+  isRunning: boolean;
+  runToggled: boolean;
+  exhausted: boolean;
+  turboActive: boolean;
+  flightActive: boolean;
+  speedMph: number;
   flashlightOn: boolean;
   notification: string | null;
   interactionPrompt: string | null;
+  onToggleRun: () => void;
+  onToggleTurbo: () => void;
+  onToggleFlight: () => void;
   onToggleFlashlight: () => void;
   onUseTool: (toolId: 'pressure_gauge' | 'water_test_kit' | 'inspection_scanner') => void;
   onCycleWeather: () => void;
@@ -64,9 +76,18 @@ export const HUD: React.FC<HUDProps> = ({
   timeOfDay,
   weather,
   stamina,
+  isRunning,
+  runToggled,
+  exhausted,
+  turboActive,
+  flightActive,
+  speedMph,
   flashlightOn,
   notification,
   interactionPrompt,
+  onToggleRun,
+  onToggleTurbo,
+  onToggleFlight,
   onToggleFlashlight,
   onUseTool,
   onCycleWeather,
@@ -149,6 +170,20 @@ export const HUD: React.FC<HUDProps> = ({
             <MapIcon className="w-4 h-4 text-teal-400" />
             <span className="font-semibold text-xs sm:text-sm">{formatAreaName(currentArea)}</span>
           </div>
+
+          {turboActive && (
+            <div className="bg-amber-950/90 border border-amber-400 text-amber-200 px-3 py-2 rounded-xl shadow-lg flex items-center space-x-1.5 text-xs font-bold">
+              <Flame className="w-3.5 h-3.5 text-amber-300" />
+              <span>{speedMph} MPH &bull; FLASH TURBO</span>
+            </div>
+          )}
+
+          {flightActive && (
+            <div className="bg-sky-950/90 border border-sky-400 text-sky-200 px-3 py-2 rounded-xl shadow-lg flex items-center space-x-1.5 text-xs font-bold">
+              <Wind className="w-3.5 h-3.5 text-sky-300" />
+              <span>FLIGHT (SPACE Up / CTRL Down)</span>
+            </div>
+          )}
 
           <div className="bg-slate-900/90 border border-slate-700 text-slate-200 px-3 py-2 rounded-xl shadow-lg flex items-center space-x-2 text-xs">
             {isNight ? (
@@ -287,25 +322,99 @@ export const HUD: React.FC<HUDProps> = ({
                 )
               )}
 
-              {/* Stamina Bar */}
+              {/* Stamina Bar + Run Status */}
               <div className="flex items-center space-x-2 px-1">
                 <span className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold w-14">
                   Stamina
                 </span>
                 <div className="flex-1 h-2 bg-slate-800 rounded-md overflow-hidden border border-slate-700">
                   <div
-                    className="h-full bg-emerald-400 transition-all duration-100"
+                    className={`h-full transition-all duration-100 ${
+                      exhausted
+                        ? 'bg-amber-400'
+                        : isRunning
+                        ? 'bg-cyan-400'
+                        : 'bg-emerald-400'
+                    }`}
                     style={{ width: `${Math.round(stamina)}%` }}
                   />
                 </div>
                 <span className="text-[10px] font-mono text-slate-300 w-8 text-right">
                   {Math.round(stamina)}%
                 </span>
+                <span
+                  className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                    exhausted
+                      ? 'bg-amber-950/80 text-amber-300 border border-amber-500/40'
+                      : isRunning
+                      ? 'bg-cyan-950/80 text-cyan-200 border border-cyan-400/50'
+                      : runToggled
+                      ? 'bg-teal-950/80 text-teal-300 border border-teal-500/40'
+                      : 'text-slate-400'
+                  }`}
+                >
+                  {exhausted
+                    ? 'Recovering'
+                    : isRunning
+                    ? 'Running'
+                    : runToggled
+                    ? 'Run On (R)'
+                    : 'Shift / R Run'}
+                </span>
               </div>
             </div>
 
             {/* Active Tools & Menu Dock */}
             <div className="flex flex-wrap items-center justify-center gap-1.5">
+              <button
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  soundManager.playClick();
+                  onToggleRun();
+                }}
+                className={`px-2.5 py-2 rounded-xl border transition-colors flex items-center space-x-1 text-xs font-semibold ${
+                  runToggled || isRunning
+                    ? 'bg-cyan-600/30 border-cyan-400 text-cyan-200'
+                    : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                }`}
+                title="Toggle Run Mode (R) or Hold Shift"
+              >
+                <Zap className="w-3.5 h-3.5" />
+                <span>Run</span>
+              </button>
+
+              <button
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onToggleTurbo();
+                }}
+                className={`px-2.5 py-2 rounded-xl border transition-colors flex items-center space-x-1 text-xs font-semibold ${
+                  turboActive
+                    ? 'bg-amber-600/40 border-amber-400 text-amber-200'
+                    : 'bg-slate-800 border-slate-700 text-amber-300 hover:bg-slate-700'
+                }`}
+                title="Flash Turbo 677 MPH (T)"
+              >
+                <Flame className="w-3.5 h-3.5" />
+                <span>Turbo</span>
+              </button>
+
+              <button
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onToggleFlight();
+                }}
+                className={`px-2.5 py-2 rounded-xl border transition-colors flex items-center space-x-1 text-xs font-semibold ${
+                  flightActive
+                    ? 'bg-sky-600/40 border-sky-400 text-sky-200'
+                    : 'bg-slate-800 border-slate-700 text-sky-300 hover:bg-slate-700'
+                }`}
+                title="Toggle Flight Mode (G)"
+              >
+                <Wind className="w-3.5 h-3.5" />
+                <span>Fly</span>
+              </button>
+
               <button
                 onClick={() => {
                   soundManager.playClick();

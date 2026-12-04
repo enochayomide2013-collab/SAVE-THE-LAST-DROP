@@ -34,6 +34,12 @@ export interface EngineStateUpdate {
   pos: [number, number, number];
   area: AreaId;
   stamina: number;
+  isRunning: boolean;
+  runToggled: boolean;
+  exhausted: boolean;
+  turboActive: boolean;
+  flightActive: boolean;
+  speedMph: number;
   prompt: string | null;
   target: InteractTarget | null;
   timeOfDay: number;
@@ -90,6 +96,13 @@ export class GameEngine {
   private isGrounded = true;
   private tobiRotY = 0;
   private stamina = 100;
+  private runToggled = false;
+  private exhausted = false;
+  private isCurrentlyRunning = false;
+  private turboActive = false;
+  private flightActive = false;
+  private speedMph = 0;
+  private shiftHeld = false;
   private walkCycle = 0;
   private stepTimer = 0;
   private flashlightOn = false;
@@ -110,6 +123,7 @@ export class GameEngine {
   private rainPoints!: THREE.Points;
   private leakParticles: THREE.Points[] = [];
   private cleanWaterParticles: THREE.Points[] = [];
+  private turboTrailPoints!: THREE.Points;
   private scanRing!: THREE.Mesh;
   private scanRingTimer = 0;
 
@@ -136,6 +150,7 @@ export class GameEngine {
   private boundMouseMove: (e: MouseEvent) => void;
   private boundWheel: (e: WheelEvent) => void;
   private boundResize: () => void;
+  private boundBlur: () => void;
 
   constructor(
     container: HTMLDivElement,
@@ -212,6 +227,27 @@ export class GameEngine {
     this.scanRing.visible = false;
     this.scene.add(this.scanRing);
 
+    // Flash Turbo / Flight speed-streak particles
+    const trailCount = 48;
+    const trailPos = new Float32Array(trailCount * 3);
+    for (let i = 0; i < trailCount; i++) {
+      trailPos[i * 3] = (Math.random() - 0.5) * 1.4;
+      trailPos[i * 3 + 1] = Math.random() * 1.8;
+      trailPos[i * 3 + 2] = (Math.random() - 0.5) * 1.4;
+    }
+    const trailGeo = new THREE.BufferGeometry();
+    trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
+    const trailMat = new THREE.PointsMaterial({
+      color: 0xfacc15,
+      size: 0.16,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    });
+    this.turboTrailPoints = new THREE.Points(trailGeo, trailMat);
+    this.turboTrailPoints.visible = false;
+    this.scene.add(this.turboTrailPoints);
+
     // Pre-warm shaders when hardware GPU is available
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
@@ -225,9 +261,11 @@ export class GameEngine {
     this.boundMouseMove = this.handleMouseMove.bind(this);
     this.boundWheel = this.handleWheel.bind(this);
     this.boundResize = this.handleResize.bind(this);
+    this.boundBlur = this.handleBlur.bind(this);
 
     window.addEventListener('keydown', this.boundKeyDown);
     window.addEventListener('keyup', this.boundKeyUp);
+    window.addEventListener('blur', this.boundBlur);
     this.container.addEventListener('mousedown', this.boundMouseDown);
     window.addEventListener('mouseup', this.boundMouseUp);
     window.addEventListener('mousemove', this.boundMouseMove);
@@ -456,6 +494,40 @@ export class GameEngine {
   // Public Sync Methods
   public setPaused(p: boolean) {
     this.paused = p;
+    if (p) {
+      this.keys = {};
+      this.shiftHeld = false;
+      this.isDragging = false;
+      this.isCurrentlyRunning = false;
+    }
+  }
+
+  public toggleRunMode(): boolean {
+    this.runToggled = !this.runToggled;
+    return this.runToggled;
+  }
+
+  public toggleTurboMode(): boolean {
+    this.turboActive = !this.turboActive;
+    soundManager.playSonicBurst(this.turboActive);
+    if (this.turboActive) {
+      this.camShake = 0.25;
+    }
+    return this.turboActive;
+  }
+
+  public toggleFlightMode(): boolean {
+    this.flightActive = !this.flightActive;
+    soundManager.playFlightWhoosh(this.flightActive);
+    if (this.flightActive) {
+      this.verticalVel = 0;
+      const groundY = groundHeightAt(this.tobiPos.x, this.tobiPos.z);
+      if (this.tobiPos.y <= groundY + 0.15) {
+        this.tobiPos.y = groundY + 1.4;
+      }
+      this.isGrounded = false;
+    }
+    return this.flightActive;
   }
 
   public setWorldState(
@@ -543,16 +615,30 @@ export class GameEngine {
   }
 
   // Event Handlers
+  private handleBlur() {
+    this.keys = {};
+    this.shiftHeld = false;
+    this.isDragging = false;
+  }
+
   private handleKeyDown(e: KeyboardEvent) {
     this.keys[e.code] = true;
+    this.shiftHeld = e.shiftKey;
     if (this.paused) return;
 
     const kb = this.settings.keyBindings;
-    if (e.code === kb.flashlight) {
+    if (e.code === kb.flashlight && !e.repeat) {
       this.toggleFlashlight();
-    } else if (e.code === kb.interact && this.currentTarget) {
+    } else if (e.code === kb.runToggle && !e.repeat) {
+      this.toggleRunMode();
+      soundManager.playClick();
+    } else if (e.code === kb.turboToggle && !e.repeat) {
+      this.toggleTurboMode();
+    } else if (e.code === kb.flightToggle && !e.repeat) {
+      this.toggleFlightMode();
+    } else if (e.code === kb.interact && this.currentTarget && !e.repeat) {
       this.callbacks.onInteract(this.currentTarget);
-    } else if (e.code === kb.jump && this.isGrounded) {
+    } else if (e.code === kb.jump && this.isGrounded && !this.flightActive) {
       this.verticalVel = 7.4;
       this.isGrounded = false;
       soundManager.playJump();
@@ -561,6 +647,7 @@ export class GameEngine {
 
   private handleKeyUp(e: KeyboardEvent) {
     this.keys[e.code] = false;
+    this.shiftHeld = e.shiftKey;
   }
 
   private handleMouseDown(e: MouseEvent) {
@@ -612,6 +699,12 @@ export class GameEngine {
     let rz = THREE.MathUtils.clamp(nextZ, -85, 85);
     const radius = 0.55;
 
+    // Allow flying cleanly over rooftops & tanks when airborne above 4.2m
+    const localGround = groundHeightAt(rx, rz);
+    if (this.flightActive && this.tobiPos.y >= localGround + 4.2) {
+      return [rx, rz];
+    }
+
     for (const c of this.colliders) {
       const closestX = THREE.MathUtils.clamp(rx, c.x - c.halfW, c.x + c.halfW);
       const closestZ = THREE.MathUtils.clamp(rz, c.z - c.halfD, c.z + c.halfD);
@@ -637,39 +730,66 @@ export class GameEngine {
     if (this.keys[kb.left] || this.keys['ArrowLeft']) _moveDir.x -= 1;
     if (this.keys[kb.right] || this.keys['ArrowRight']) _moveDir.x += 1;
 
-    const wantsCrouch = !!this.keys[kb.crouch];
-    const wantsSprint = (!!this.keys[kb.sprint] || !!this.keys['ShiftRight']) && !wantsCrouch;
+    const wantsCrouch = !this.flightActive && !!this.keys[kb.crouch];
+    const sprintKeyDown =
+      !!this.keys[kb.sprint] ||
+      !!this.keys['ShiftRight'] ||
+      ((kb.sprint === 'ShiftLeft' || kb.sprint === 'ShiftRight') && this.shiftHeld);
+    const wantsSprint = (sprintKeyDown || this.runToggled) && !wantsCrouch;
     const isMoving = _moveDir.lengthSq() > 0;
 
-    if (wantsSprint && isMoving && this.stamina > 2) {
-      this.stamina = Math.max(0, this.stamina - 22 * dt);
+    if (wantsSprint && isMoving && !this.exhausted && !this.turboActive && !this.flightActive) {
+      this.stamina = Math.max(0, this.stamina - 10 * dt);
+      if (this.stamina <= 0) {
+        this.exhausted = true;
+      }
     } else {
-      this.stamina = Math.min(100, this.stamina + 16 * dt);
+      this.stamina = Math.min(100, this.stamina + (this.turboActive ? 40 : 22) * dt);
+      if (this.exhausted && this.stamina >= 20) {
+        this.exhausted = false;
+      }
     }
 
-    const sprinting = wantsSprint && isMoving && this.stamina > 2;
-    const targetSpeed = wantsCrouch ? 2.6 : sprinting ? 8.8 : 5.0;
+    const sprinting = wantsSprint && isMoving && !this.exhausted && this.stamina > 0;
+    this.isCurrentlyRunning = sprinting || (this.turboActive && isMoving);
+    const targetSpeed = this.turboActive
+      ? 56.0
+      : this.flightActive
+      ? sprinting
+        ? 18.0
+        : 11.5
+      : wantsCrouch
+      ? 2.6
+      : sprinting
+      ? 9.6
+      : 5.0;
 
     if (isMoving) {
       _moveDir.normalize().applyAxisAngle(_upAxis, this.camYaw);
-      const accel = 1 - Math.exp(-12 * dt);
+      const accel = 1 - Math.exp(-(this.turboActive ? 20 : 12) * dt);
       this.tobiVel.x = THREE.MathUtils.lerp(this.tobiVel.x, _moveDir.x * targetSpeed, accel);
       this.tobiVel.z = THREE.MathUtils.lerp(this.tobiVel.z, _moveDir.z * targetSpeed, accel);
       const desiredAngle = Math.atan2(this.tobiVel.x, this.tobiVel.z);
       let diff = desiredAngle - this.tobiRotY;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      this.tobiRotY += diff * (1 - Math.exp(-14 * dt));
+      this.tobiRotY += diff * (1 - Math.exp(-16 * dt));
     } else {
-      const decel = 1 - Math.exp(-14 * dt);
+      const decel = 1 - Math.exp(-(this.turboActive ? 18 : 14) * dt);
       this.tobiVel.x *= 1 - decel;
       this.tobiVel.z *= 1 - decel;
     }
 
-    const [nx, nz] = this.resolveCollisions(
-      this.tobiPos.x + this.tobiVel.x * dt,
-      this.tobiPos.z + this.tobiVel.z * dt,
-    );
+    // Sub-stepped collision movement so Flash Turbo never tunnels through buildings
+    const stepX = this.tobiVel.x * dt;
+    const stepZ = this.tobiVel.z * dt;
+    const stepDist = Math.hypot(stepX, stepZ);
+    const subSteps = Math.max(1, Math.min(16, Math.ceil(stepDist / 0.45)));
+    let nx = this.tobiPos.x;
+    let nz = this.tobiPos.z;
+    for (let s = 0; s < subSteps; s++) {
+      [nx, nz] = this.resolveCollisions(nx + stepX / subSteps, nz + stepZ / subSteps);
+    }
     this.tobiPos.x = nx;
     this.tobiPos.z = nz;
 
@@ -679,8 +799,20 @@ export class GameEngine {
       groundY = Math.max(groundY, 0.59); // bridge deck surface
     }
 
-    // Gravity & Jump
-    if (!this.isGrounded || this.tobiPos.y > groundY + 0.02) {
+    // Flight vs Gravity & Jump
+    if (this.flightActive) {
+      const flyVertSpeed = this.turboActive ? 28.0 : 14.0;
+      let targetVert = 0;
+      if (this.keys[kb.jump]) targetVert += flyVertSpeed;
+      if (this.keys[kb.crouch]) targetVert -= flyVertSpeed;
+      this.verticalVel = THREE.MathUtils.damp(this.verticalVel, targetVert, 10, dt);
+      this.tobiPos.y = THREE.MathUtils.clamp(
+        this.tobiPos.y + this.verticalVel * dt,
+        groundY,
+        Math.min(82, groundY + 70),
+      );
+      this.isGrounded = this.tobiPos.y <= groundY + 0.05;
+    } else if (!this.isGrounded || this.tobiPos.y > groundY + 0.02) {
       this.verticalVel -= 19.5 * dt;
       this.tobiPos.y += this.verticalVel * dt;
       if (this.tobiPos.y <= groundY) {
@@ -698,8 +830,15 @@ export class GameEngine {
     this.tobi.root.position.copy(this.tobiPos);
     this.tobi.root.rotation.y = this.tobiRotY;
 
-    // Articulated Animation Blending (Idle / Walk / Sprint / Jump / Crouch)
+    // Compute display speed in MPH (56 m/s turbo -> 677 MPH sonic speed)
     const horizSpeed = Math.hypot(this.tobiVel.x, this.tobiVel.z);
+    if (this.turboActive && horizSpeed > 1) {
+      this.speedMph = Math.min(677, Math.round((horizSpeed / 56.0) * 677));
+    } else {
+      this.speedMph = Math.round(horizSpeed * 2.237);
+    }
+
+    // Articulated Animation Blending (Flight / Turbo / Sprint / Walk / Jump / Crouch / Idle)
     const crouchScale = THREE.MathUtils.damp(
       this.tobi.bodyPivot.scale.y,
       wantsCrouch ? 0.76 : 1.0,
@@ -707,24 +846,52 @@ export class GameEngine {
       dt,
     );
     this.tobi.bodyPivot.scale.y = crouchScale;
+    const targetLean = this.flightActive
+      ? this.turboActive
+        ? 0.55
+        : horizSpeed > 1.0
+        ? 0.36
+        : 0.06
+      : this.turboActive && horizSpeed > 1.0
+      ? 0.28
+      : sprinting
+      ? 0.14
+      : wantsCrouch
+      ? 0.18
+      : 0;
+    this.tobi.bodyPivot.rotation.x = THREE.MathUtils.damp(
+      this.tobi.bodyPivot.rotation.x,
+      targetLean,
+      10,
+      dt,
+    );
 
-    if (!this.isGrounded) {
+    if (this.flightActive && !this.isGrounded) {
+      const t = this.clock.elapsedTime;
+      this.tobi.leftLeg.rotation.x = THREE.MathUtils.damp(this.tobi.leftLeg.rotation.x, 0.34, 8, dt);
+      this.tobi.rightLeg.rotation.x = THREE.MathUtils.damp(this.tobi.rightLeg.rotation.x, 0.22, 8, dt);
+      this.tobi.leftArm.rotation.x = THREE.MathUtils.damp(this.tobi.leftArm.rotation.x, 0.78, 8, dt);
+      this.tobi.rightArm.rotation.x = THREE.MathUtils.damp(this.tobi.rightArm.rotation.x, 0.78, 8, dt);
+      this.tobi.bodyPivot.position.y = Math.sin(t * 3.2) * 0.07;
+    } else if (!this.isGrounded) {
       this.tobi.leftLeg.rotation.x = THREE.MathUtils.damp(this.tobi.leftLeg.rotation.x, 0.45, 10, dt);
       this.tobi.rightLeg.rotation.x = THREE.MathUtils.damp(this.tobi.rightLeg.rotation.x, -0.35, 10, dt);
       this.tobi.leftArm.rotation.x = THREE.MathUtils.damp(this.tobi.leftArm.rotation.x, -0.6, 10, dt);
       this.tobi.rightArm.rotation.x = THREE.MathUtils.damp(this.tobi.rightArm.rotation.x, -0.6, 10, dt);
     } else if (horizSpeed > 0.35) {
-      const freq = sprinting ? 12.5 : 8.2;
-      const amp = sprinting ? 0.85 : 0.55;
+      const turboOnGround = this.turboActive;
+      const freq = turboOnGround ? 26.0 : sprinting ? 14.0 : 8.2;
+      const amp = turboOnGround ? 1.15 : sprinting ? 0.95 : 0.55;
       this.walkCycle += dt * freq;
       const swing = Math.sin(this.walkCycle) * amp;
       this.tobi.leftLeg.rotation.x = swing;
       this.tobi.rightLeg.rotation.x = -swing;
-      this.tobi.leftArm.rotation.x = -swing * 0.85;
-      this.tobi.rightArm.rotation.x = swing * 0.85;
-      this.tobi.bodyPivot.position.y = Math.abs(Math.cos(this.walkCycle)) * 0.05;
+      this.tobi.leftArm.rotation.x = -swing * 0.9;
+      this.tobi.rightArm.rotation.x = swing * 0.9;
+      this.tobi.bodyPivot.position.y =
+        Math.abs(Math.cos(this.walkCycle)) * (turboOnGround ? 0.11 : sprinting ? 0.08 : 0.05);
 
-      this.stepTimer += dt * (sprinting ? 2.8 : 1.9);
+      this.stepTimer += dt * (turboOnGround ? 5.2 : sprinting ? 3.0 : 1.9);
       if (this.stepTimer >= 1) {
         this.stepTimer = 0;
         soundManager.playFootstep(this.detectSurface(nx, nz));
@@ -739,7 +906,31 @@ export class GameEngine {
       this.tobi.bodyPivot.position.y = Math.sin(t * 2) * 0.015;
     }
 
-    // Ground contact shadow stays anchored on terrain underneath jump
+    // Flash Turbo / Flight speed trail particles
+    const showTrail = this.turboActive || (this.flightActive && horizSpeed > 6);
+    this.turboTrailPoints.visible = showTrail;
+    if (showTrail) {
+      this.turboTrailPoints.position.copy(this.tobiPos);
+      const tMat = this.turboTrailPoints.material as THREE.PointsMaterial;
+      tMat.color.setHex(this.turboActive ? 0xfacc15 : 0x38bdf8);
+      const posAttr = this.turboTrailPoints.geometry.attributes.position as THREE.BufferAttribute;
+      const backX = -Math.sin(this.tobiRotY);
+      const backZ = -Math.cos(this.tobiRotY);
+      for (let i = 0; i < posAttr.count; i++) {
+        let px = posAttr.getX(i) + backX * dt * (this.turboActive ? 18 : 8);
+        let py = posAttr.getY(i) + (Math.random() - 0.5) * dt * 2;
+        let pz = posAttr.getZ(i) + backZ * dt * (this.turboActive ? 18 : 8);
+        if (Math.hypot(px, pz) > 3.8 || py < 0 || py > 2.2) {
+          px = (Math.random() - 0.5) * 0.9;
+          py = 0.25 + Math.random() * 1.3;
+          pz = (Math.random() - 0.5) * 0.9;
+        }
+        posAttr.setXYZ(i, px, py, pz);
+      }
+      posAttr.needsUpdate = true;
+    }
+
+    // Ground contact shadow stays anchored on terrain underneath jump/flight
     this.tobi.contactShadow.position.y = groundY - this.tobiPos.y + 0.04;
   }
 
@@ -770,6 +961,14 @@ export class GameEngine {
     const dampFactor = 1 - Math.exp(-16 * dt);
     this.camera.position.lerp(_desiredCamPos, dampFactor);
     this.camera.lookAt(_camTarget);
+
+    const turboKick = this.turboActive && this.speedMph > 120 ? 16.0 : 0;
+    const runKick = !turboKick && this.isCurrentlyRunning ? 5.5 : 0;
+    const targetFov = this.settings.cameraFov + turboKick + runKick;
+    if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 8, dt);
+      this.camera.updateProjectionMatrix();
+    }
   }
 
   private updateEnvironment(dt: number) {
@@ -944,6 +1143,12 @@ export class GameEngine {
         pos: [this.tobiPos.x, this.tobiPos.y, this.tobiPos.z],
         area,
         stamina: this.stamina,
+        isRunning: this.isCurrentlyRunning,
+        runToggled: this.runToggled,
+        exhausted: this.exhausted,
+        turboActive: this.turboActive,
+        flightActive: this.flightActive,
+        speedMph: this.speedMph,
         prompt,
         target: bestTarget,
         timeOfDay: this.timeOfDay,
@@ -995,6 +1200,7 @@ export class GameEngine {
 
     window.removeEventListener('keydown', this.boundKeyDown);
     window.removeEventListener('keyup', this.boundKeyUp);
+    window.removeEventListener('blur', this.boundBlur);
     this.container.removeEventListener('mousedown', this.boundMouseDown);
     window.removeEventListener('mouseup', this.boundMouseUp);
     window.removeEventListener('mousemove', this.boundMouseMove);

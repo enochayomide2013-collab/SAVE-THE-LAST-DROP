@@ -53,6 +53,9 @@ export interface KeyBindings {
   left: string;
   right: string;
   sprint: string;
+  runToggle: string;
+  turboToggle: string;
+  flightToggle: string;
   jump: string;
   crouch: string;
   interact: string;
