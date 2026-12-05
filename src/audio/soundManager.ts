@@ -299,7 +299,7 @@ class SoundManager {
 
   public setWeatherAmbience(weather: WeatherType) {
     if (!this.ctx || !this.ambienceGain) return;
-    if (weather === 'light_rain' || weather === 'heavy_rain') {
+    if (weather === 'light_rain' || weather === 'heavy_rain' || weather === 'acid_rain') {
       if (!this.rainSource) {
         const len = this.ctx.sampleRate * 2;
         const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -312,7 +312,7 @@ class SoundManager {
         src.loop = true;
         const filter = this.ctx.createBiquadFilter();
         filter.type = 'bandpass';
-        filter.frequency.value = weather === 'heavy_rain' ? 1400 : 950;
+        filter.frequency.value = weather === 'heavy_rain' || weather === 'acid_rain' ? 1450 : 950;
         filter.Q.value = 0.7;
         src.connect(filter);
         filter.connect(this.ambienceGain);
@@ -321,9 +321,9 @@ class SoundManager {
         this.rainFilter = filter;
       }
       if (this.rainFilter) {
-        this.rainFilter.frequency.value = weather === 'heavy_rain' ? 1400 : 950;
+        this.rainFilter.frequency.value = weather === 'heavy_rain' || weather === 'acid_rain' ? 1450 : 950;
       }
-      this.ambienceGain.gain.value = weather === 'heavy_rain' ? 0.28 : 0.14;
+      this.ambienceGain.gain.value = weather === 'heavy_rain' || weather === 'acid_rain' ? 0.28 : 0.14;
     } else {
       this.stopRain();
     }
@@ -545,14 +545,57 @@ class SoundManager {
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = launched ? 'sawtooth' : 'triangle';
-    osc.frequency.setValueAtTime(launched ? 320 : 190, now);
-    osc.frequency.exponentialRampToValueAtTime(launched ? 48 : 60, now + (launched ? 0.32 : 0.14));
-    gain.gain.setValueAtTime(launched ? 0.32 : 0.22, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + (launched ? 0.34 : 0.15));
+    osc.frequency.setValueAtTime(launched ? 340 : 190, now);
+    osc.frequency.exponentialRampToValueAtTime(launched ? 42 : 60, now + (launched ? 0.36 : 0.14));
+    gain.gain.setValueAtTime(launched ? 0.36 : 0.24, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (launched ? 0.38 : 0.15));
     osc.connect(gain);
     gain.connect(this.sfxGain);
     osc.start(now);
-    osc.stop(now + 0.36);
+    osc.stop(now + 0.4);
+    if (launched) {
+      this.playSplash(0.28);
+    }
+  }
+
+  public playTsunamiWave() {
+    this.initContext();
+    if (!this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(95, now);
+    osc.frequency.exponentialRampToValueAtTime(36, now + 1.6);
+    gain.gain.setValueAtTime(0.38, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.65);
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 1.7);
+    this.playSplash(0.45);
+  }
+
+  public playAcidSizzle() {
+    this.initContext();
+    if (!this.ctx || !this.sfxGain) return;
+    const bufferSize = Math.floor(this.ctx.sampleRate * 0.9);
+    const buf = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buf;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = 2400;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.24;
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.sfxGain);
+    noise.start();
   }
 }
 

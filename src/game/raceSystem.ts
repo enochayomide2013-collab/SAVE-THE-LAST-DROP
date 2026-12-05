@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   BattleAbilityId,
+  RaceCameraView,
   RaceHudState,
   RaceMode,
   RaceParticipantHud,
@@ -43,6 +44,8 @@ export class PhysicalRaceManager {
 
   public active = false;
   public phase: 'idle' | 'countdown' | 'racing' | 'finished' = 'idle';
+  private cameraView: RaceCameraView = 'player';
+  private cameraJustSwitched = false;
   private countdownTimer = 3.4;
   private lastCountdownBeep = 4;
   private elapsedSec = 0;
@@ -89,13 +92,34 @@ export class PhysicalRaceManager {
     this.onFlightLockCallback = onFlightLock;
   }
 
+  public setCameraView(view: RaceCameraView) {
+    if (this.cameraView === view) return;
+    this.cameraView = view;
+    this.cameraJustSwitched = true;
+    if (this.playerRacer) {
+      this.playerRacer.rig.root.visible = !this.playerRacer.eliminated && view !== 'first_person';
+    }
+  }
+
+  public cycleCameraView(): RaceCameraView {
+    const order: RaceCameraView[] = ['player', 'first_person', 'side'];
+    const next = order[(order.indexOf(this.cameraView) + 1) % order.length];
+    this.setCameraView(next);
+    return next;
+  }
+
   public startRace(
     trackId: RaceTrackId,
     mode: RaceMode,
     rivalIds: SpeedsterId[],
-    flightLockRemainingHours = 0
+    flightLockRemainingHours = 0,
+    initialCameraView?: RaceCameraView
   ) {
     this.stopRace();
+    if (initialCameraView) {
+      this.cameraView = initialCameraView;
+    }
+    this.cameraJustSwitched = true;
 
     this.trackDef = RACE_TRACKS.find((t) => t.id === trackId) || RACE_TRACKS[0];
     this.mode = mode;
@@ -158,7 +182,10 @@ export class PhysicalRaceManager {
         runCycle: idx * 0.7,
         history: [],
       };
-      if (runtime.isPlayer) this.playerRacer = runtime;
+      if (runtime.isPlayer) {
+        this.playerRacer = runtime;
+        runtime.rig.root.visible = this.cameraView !== 'first_person';
+      }
       this.positionRacerOnSpline(runtime, 0.016);
       this.racers.push(runtime);
     });
@@ -525,6 +552,8 @@ export class PhysicalRaceManager {
   private updateCamera(camera: THREE.PerspectiveCamera, dt: number) {
     if (!this.playerRacer || !this.curve) return;
     const p = this.playerRacer;
+    p.rig.root.visible = !p.eliminated && this.cameraView !== 'first_person';
+
     const wrapped = ((p.distanceAlongTrack % this.trackLength) + this.trackLength) % this.trackLength;
     const t = wrapped / this.trackLength;
 
@@ -533,17 +562,58 @@ export class PhysicalRaceManager {
     this._side.crossVectors(this._up, this._tan).normalize();
     this._pos.addScaledVector(this._side, p.laneOffset);
 
-    this._camTarget
-      .copy(this._pos)
-      .addScaledVector(this._tan, -9.5)
-      .add(new THREE.Vector3(0, 4.2, 0));
+    let lerpSpeed = 10;
+    let baseFov = 68;
 
-    this._camLook.copy(this._pos).addScaledVector(this._tan, 14).add(new THREE.Vector3(0, 1.4, 0));
+    if (this.cameraView === 'first_person') {
+      // Eye-level supersonic POV looking forward along the track
+      this._camTarget
+        .copy(this._pos)
+        .addScaledVector(this._tan, 0.55)
+        .add(new THREE.Vector3(0, 1.65, 0));
+      this._camLook
+        .copy(this._pos)
+        .addScaledVector(this._tan, 30)
+        .add(new THREE.Vector3(0, 1.45, 0));
+      lerpSpeed = 28;
+      baseFov = 76;
+    } else if (this.cameraView === 'side') {
+      // Side profile tracking shot watching speedsters sprint lateral across the track
+      this._camTarget
+        .copy(this._pos)
+        .addScaledVector(this._side, 11.5)
+        .addScaledVector(this._tan, 1.8)
+        .add(new THREE.Vector3(0, 2.7, 0));
+      this._camLook
+        .copy(this._pos)
+        .addScaledVector(this._tan, 4.2)
+        .add(new THREE.Vector3(0, 1.2, 0));
+      lerpSpeed = 12;
+      baseFov = 64;
+    } else {
+      // Default Player View (3rd-person over-the-shoulder chase camera)
+      this._camTarget
+        .copy(this._pos)
+        .addScaledVector(this._tan, -9.5)
+        .add(new THREE.Vector3(0, 4.2, 0));
+      this._camLook
+        .copy(this._pos)
+        .addScaledVector(this._tan, 14)
+        .add(new THREE.Vector3(0, 1.4, 0));
+      lerpSpeed = 10;
+      baseFov = 68;
+    }
 
-    camera.position.lerp(this._camTarget, 1 - Math.exp(-10 * dt));
+    if (this.cameraJustSwitched) {
+      camera.position.copy(this._camTarget);
+      this.cameraJustSwitched = false;
+    } else {
+      camera.position.lerp(this._camTarget, 1 - Math.exp(-lerpSpeed * dt));
+    }
     camera.lookAt(this._camLook);
 
-    const targetFov = this.stepUpRemainingSec > 0 ? 84 : 68 + Math.min(12, (p.currentMph / 2900) * 10);
+    const targetFov =
+      this.stepUpRemainingSec > 0 ? baseFov + 14 : baseFov + Math.min(12, (p.currentMph / 2900) * 10);
     if (Math.abs(camera.fov - targetFov) > 0.2) {
       camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
       camera.updateProjectionMatrix();
@@ -579,6 +649,7 @@ export class PhysicalRaceManager {
     return {
       active: this.active,
       phase: this.phase,
+      cameraView: this.cameraView,
       countdownValue: Math.max(0, Math.ceil(this.countdownTimer)),
       trackId: this.trackDef.id,
       trackName: this.trackDef.name,

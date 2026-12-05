@@ -41,11 +41,16 @@ import {
   Hammer,
   Users,
   Hash,
+  Waves,
+  CloudRain,
+  ShieldAlert,
 } from 'lucide-react';
 import {
   AreaId,
   CallHistoryRecord,
   CatastrophicStrikeReport,
+  EmergenDisasterReport,
+  EmergenDisasterType,
   EmergencyDisasterEvent,
   NewsArticle,
   NPCData,
@@ -75,6 +80,11 @@ interface SmartphoneModalProps {
   raceRecords?: Partial<Record<RaceTrackId, RaceBestRecord>>;
   damagedDistricts?: AreaId[];
   onTriggerNuclearStrike: (target: string) => CatastrophicStrikeReport | void;
+  onTriggerEmergenDisaster?: (
+    type: EmergenDisasterType,
+    target: string,
+  ) => EmergenDisasterReport | void;
+  onClearEmergenEffects?: () => void;
   onNavigateToDisaster: (pos: [number, number, number], label: string, eventId: string) => void;
   onClearEmergencyNavigation: () => void;
   speedLimitMph?: number;
@@ -150,6 +160,8 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
   raceRecords = {},
   damagedDistricts = [],
   onTriggerNuclearStrike,
+  onTriggerEmergenDisaster,
+  onClearEmergenEffects,
   onNavigateToDisaster,
   onClearEmergencyNavigation,
   speedLimitMph = 2000,
@@ -169,9 +181,11 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
   const [activeApp, setActiveApp] = useState<string | null>(null);
   const [phoneToast, setPhoneToast] = useState<string | null>(null);
 
-  // Strike Control
+  // Strike Control & Emergen Disaster Control
   const [nuclearTarget, setNuclearTarget] = useState<string>('Village Centre Square');
   const [lastStrikeReport, setLastStrikeReport] = useState<CatastrophicStrikeReport | null>(null);
+  const [emergenTarget, setEmergenTarget] = useState<string>('Village Centre Square');
+  const [lastEmergenReport, setLastEmergenReport] = useState<EmergenDisasterReport | null>(null);
   const [dismissedPushId, setDismissedPushId] = useState<string | null>(null);
 
   // Real Dial Pad, Contacts & NPC ID Call State
@@ -403,6 +417,12 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
       icon: <Users className="w-5 h-5 text-white" />,
       color: 'bg-cyan-600',
       badge: npcs.length,
+    },
+    {
+      id: 'emergen',
+      name: 'Emergen',
+      icon: <ShieldAlert className="w-5 h-5 text-white" />,
+      color: 'bg-orange-600',
     },
     {
       id: 'nuclear',
@@ -1175,6 +1195,177 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
                           </div>
                         )}
                       </>
+                    )}
+                  </div>
+                )}
+
+                {/* 3B. Emergen Disaster Activator (Tsunami, Fire, Acid Rain, Robberies) */}
+                {activeApp === 'emergen' && (
+                  <div className="space-y-3 flex-1 overflow-y-auto pr-1">
+                    <div className="bg-orange-950/85 border border-orange-500/70 p-3 rounded-xl flex items-center space-x-2.5">
+                      <ShieldAlert className="w-6 h-6 text-orange-400 shrink-0" />
+                      <div>
+                        <h4 className="text-xs font-black text-orange-100 uppercase tracking-wide">
+                          Emergen Disaster Simulator
+                        </h4>
+                        <p className="text-[10px] text-orange-200 leading-snug">
+                          Activate real-time 3D disasters &amp; robberies with visual destruction across Aqualand.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-400 block mb-1">
+                        Target District
+                      </label>
+                      <select
+                        value={emergenTarget}
+                        onChange={(e) => setEmergenTarget(e.target.value)}
+                        className="w-full bg-slate-800 border border-slate-700 text-xs text-white p-2.5 rounded-xl"
+                      >
+                        <option value="Village Centre Square">Village Centre Square</option>
+                        <option value="Oja Market Quarter">Oja Market Quarter</option>
+                        <option value="Riverbank Crossing">Riverbank Crossing</option>
+                        <option value="West Bank Orchard">West Bank Orchard</option>
+                        <option value="Water Treatment Station">Water Treatment Station</option>
+                        <option value="Savanna Wildlife Outpost">Savanna Wildlife Outpost</option>
+                        <option value="River Delta Wetlands">River Delta Wetlands</option>
+                        <option value="Windmill Valley Power Station">Windmill Valley Power Station</option>
+                        <option value="Hilltop Reservoir">Hilltop Reservoir</option>
+                        <option value="Fisherman's Haven Coast">Fisherman&apos;s Haven Coast</option>
+                        <option value="Greenfields Belt">Greenfields Belt</option>
+                        <option value="Highland Ridge">Highland Ridge</option>
+                      </select>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        onClick={() => {
+                          soundManager.playEmergencySiren();
+                          const report = onTriggerEmergenDisaster?.('tsunami', emergenTarget);
+                          if (report) setLastEmergenReport(report);
+                          showPhoneToast(`TSUNAMI unleashed at ${emergenTarget}!`);
+                        }}
+                        className="p-3 rounded-xl bg-sky-950/90 hover:bg-sky-900 border border-sky-400/70 text-left space-y-1 transition-colors"
+                      >
+                        <div className="flex items-center space-x-1.5 text-sky-300 font-black text-xs">
+                          <Waves className="w-4 h-4" />
+                          <span>TSUNAMI</span>
+                        </div>
+                        <p className="text-[10px] text-sky-100/80 leading-snug">
+                          13.5m ocean wall, flood surge &amp; waterlogged buildings
+                        </p>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          soundManager.playEmergencySiren();
+                          const report = onTriggerEmergenDisaster?.('fire', emergenTarget);
+                          if (report) setLastEmergenReport(report);
+                          showPhoneToast(`FIRESTORM ignited at ${emergenTarget}!`);
+                        }}
+                        className="p-3 rounded-xl bg-rose-950/90 hover:bg-rose-900 border border-rose-500/70 text-left space-y-1 transition-colors"
+                      >
+                        <div className="flex items-center space-x-1.5 text-rose-300 font-black text-xs">
+                          <Flame className="w-4 h-4" />
+                          <span>FIRE</span>
+                        </div>
+                        <p className="text-[10px] text-rose-100/80 leading-snug">
+                          Roaring 3D flames, smoke plumes &amp; charred roofs
+                        </p>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          soundManager.playEmergencySiren();
+                          const report = onTriggerEmergenDisaster?.('acid_rain', emergenTarget);
+                          if (report) setLastEmergenReport(report);
+                          showPhoneToast(`ACID RAIN storm hitting ${emergenTarget}!`);
+                        }}
+                        className="p-3 rounded-xl bg-lime-950/90 hover:bg-lime-900 border border-lime-400/70 text-left space-y-1 transition-colors"
+                      >
+                        <div className="flex items-center space-x-1.5 text-lime-300 font-black text-xs">
+                          <CloudRain className="w-4 h-4" />
+                          <span>ACID RAIN</span>
+                        </div>
+                        <p className="text-[10px] text-lime-100/80 leading-snug">
+                          Toxic green sky, glowing acid pools &amp; corrosion
+                        </p>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          soundManager.playEmergencySiren();
+                          const report = onTriggerEmergenDisaster?.('robbery', emergenTarget);
+                          if (report) setLastEmergenReport(report);
+                          showPhoneToast(`ROBBERY GANG spawned at ${emergenTarget}! Punch [Q] / Kick [K]!`);
+                        }}
+                        className="p-3 rounded-xl bg-amber-950/90 hover:bg-amber-900 border border-amber-400/70 text-left space-y-1 transition-colors"
+                      >
+                        <div className="flex items-center space-x-1.5 text-amber-300 font-black text-xs">
+                          <Siren className="w-4 h-4" />
+                          <span>ROBBERIES</span>
+                        </div>
+                        <p className="text-[10px] text-amber-100/80 leading-snug">
+                          Armed robbers &amp; loot — punch [Q] or kick [K] to launch!
+                        </p>
+                      </button>
+                    </div>
+
+                    <div className="p-2.5 bg-slate-900/90 border border-slate-700 rounded-xl text-[10px] text-slate-300 leading-relaxed">
+                      <span className="font-bold text-amber-300">Combat Tip:</span> Walk up to spawned robbers and press{' '}
+                      <span className="font-mono text-white font-bold">Q</span> (Punch) or{' '}
+                      <span className="font-mono text-white font-bold">K</span> /{' '}
+                      <span className="font-mono text-white font-bold">C</span> (Kick) — every hit sends them flying dramatically through the air!
+                    </div>
+
+                    {lastEmergenReport && (
+                      <div className="p-3 bg-slate-900 border border-orange-500/60 rounded-xl space-y-2 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="font-black uppercase text-orange-300 text-[11px]">
+                            {lastEmergenReport.type.replace('_', ' ')} &bull; {lastEmergenReport.districtLabel}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-200 leading-snug">
+                          {lastEmergenReport.summary}
+                        </p>
+                        <div className="text-[10px] text-slate-400 space-y-0.5">
+                          <div>
+                            Visual Damage: {lastEmergenReport.damagedStructuresCount} /{' '}
+                            {lastEmergenReport.totalStructuresInZone} structures
+                          </div>
+                          <div>Citizens Evacuated: {lastEmergenReport.evacuatedCount}</div>
+                          {typeof lastEmergenReport.spawnedRobbersCount === 'number' &&
+                            lastEmergenReport.spawnedRobbersCount > 0 && (
+                              <div className="text-amber-300 font-bold">
+                                Active Robbers in Zone: {lastEmergenReport.spawnedRobbersCount}
+                              </div>
+                            )}
+                        </div>
+                        <div className="flex gap-2">
+                          {onNavigateToRebuild && (
+                            <button
+                              onClick={() => onNavigateToRebuild(lastEmergenReport.district)}
+                              className="flex-1 bg-teal-600 hover:bg-teal-500 text-white font-bold py-1.5 rounded-lg flex items-center justify-center space-x-1 text-[11px]"
+                            >
+                              <Navigation className="w-3.5 h-3.5" />
+                              <span>Go to Zone</span>
+                            </button>
+                          )}
+                          {onClearEmergenEffects && (
+                            <button
+                              onClick={() => {
+                                soundManager.playClick();
+                                onClearEmergenEffects();
+                                showPhoneToast('Cleared active Emergen storm & fire hazards.');
+                              }}
+                              className="px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold py-1.5 rounded-lg text-[11px]"
+                            >
+                              Calm Hazards
+                            </button>
+                          )}
+                        </div>
+                      </div>
                     )}
                   </div>
                 )}

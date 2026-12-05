@@ -8,10 +8,13 @@ import {
   BattleAbilityId,
   BuildingInteriorDef,
   CatastrophicStrikeReport,
+  EmergenDisasterReport,
+  EmergenDisasterType,
   GameSettings,
   InteractiveObject,
   NPCData,
   NPCDialogueGesture,
+  RaceCameraView,
   RaceHudState,
   RaceMode,
   RaceTrackId,
@@ -105,6 +108,7 @@ const _skyClear = new THREE.Color(0x7cc4eb);
 const _skySunset = new THREE.Color(0xe88a56);
 const _skyNight = new THREE.Color(0x101c33);
 const _skyRain = new THREE.Color(0x526373);
+const _skyAcid = new THREE.Color(0x4d7c0f);
 const _skyCurr = new THREE.Color();
 
 export class GameEngine {
@@ -197,7 +201,35 @@ export class GameEngine {
   > = new Map();
   private activeInteriorId: string | null = null;
   private disasterDebrisGroup: THREE.Group = new THREE.Group();
-  private robbers: { mesh: THREE.Group; pos: THREE.Vector3; vel: THREE.Vector3; defeated: boolean }[] = [];
+  private robbers: {
+    mesh: THREE.Group;
+    pos: THREE.Vector3;
+    vel: THREE.Vector3;
+    rotVel: THREE.Vector3;
+    defeated: boolean;
+    airborne: boolean;
+    hitsTaken: number;
+    bounced: boolean;
+    trailTimer: number;
+  }[] = [];
+  private combatAnimTimer = 0;
+  private combatAnimKind: 'punch' | 'kick' = 'punch';
+  private combatComboStep = 0;
+  private acidRainTimerSec = 0;
+  private disasterFireClusters: {
+    group: THREE.Group;
+    flames: THREE.Mesh[];
+    smoke: THREE.Mesh[];
+    phase: number;
+  }[] = [];
+  private tsunamiWaves: {
+    mesh: THREE.Group;
+    dirX: number;
+    dirZ: number;
+    life: number;
+    maxLife: number;
+  }[] = [];
+  private acidPools: { mesh: THREE.Mesh; phase: number }[] = [];
   private riverMesh!: THREE.Mesh;
   private riverMat!: THREE.MeshStandardMaterial;
   private rainPoints!: THREE.Points;
@@ -911,25 +943,192 @@ export class GameEngine {
       [-5, -18],
     ];
     for (const [rx, rz] of robberCoords) {
-      const g = new THREE.Group();
-      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
-      const maskMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.6 });
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.75, 0.34), bodyMat);
-      torso.position.y = 1.1;
-      torso.castShadow = true;
-      g.add(torso);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), maskMat);
-      head.position.y = 1.72;
-      g.add(head);
-      const ry = groundHeightAt(rx, rz);
-      g.position.set(rx, ry, rz);
-      this.scene.add(g);
-      this.robbers.push({
-        mesh: g,
-        pos: new THREE.Vector3(rx, ry, rz),
-        vel: new THREE.Vector3(),
-        defeated: false,
-      });
+      this.spawnRobberAt(rx, rz, true);
+    }
+  }
+
+  private spawnRobberAt(rx: number, rz: number, withLootBag = true) {
+    const g = new THREE.Group();
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+    const maskMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55 });
+    const limbMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.75 });
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.76, 0.34), bodyMat);
+    torso.position.y = 1.12;
+    torso.castShadow = true;
+    g.add(torso);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), maskMat);
+    head.position.y = 1.72;
+    head.castShadow = true;
+    g.add(head);
+    const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.72, 0.2), limbMat);
+    leftLeg.position.set(-0.14, 0.36, 0);
+    g.add(leftLeg);
+    const rightLeg = leftLeg.clone();
+    rightLeg.position.x = 0.14;
+    g.add(rightLeg);
+    const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.62, 0.16), limbMat);
+    leftArm.position.set(-0.37, 1.12, 0);
+    g.add(leftArm);
+    const rightArm = leftArm.clone();
+    rightArm.position.x = 0.37;
+    g.add(rightArm);
+
+    if (withLootBag) {
+      const sack = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.24, 0),
+        new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.6 }),
+      );
+      sack.position.set(0, 1.15, -0.26);
+      g.add(sack);
+    }
+
+    const ry = groundHeightAt(rx, rz);
+    g.position.set(rx, ry, rz);
+    this.scene.add(g);
+    this.robbers.push({
+      mesh: g,
+      pos: new THREE.Vector3(rx, ry, rz),
+      vel: new THREE.Vector3(),
+      rotVel: new THREE.Vector3(),
+      defeated: false,
+      airborne: false,
+      hitsTaken: 0,
+      bounced: false,
+      trailTimer: 0,
+    });
+  }
+
+  private spawnCombatBurst(pos: THREE.Vector3, colorHex: number, maxScale = 7) {
+    const ringGeo = new THREE.TorusGeometry(0.45, 0.12, 8, 24);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+    });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.position.copy(pos);
+    ring.rotation.x = Math.PI / 2;
+    this.scene.add(ring);
+
+    const flashGeo = new THREE.SphereGeometry(0.35, 12, 12);
+    const flashMat = new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+    });
+    const flash = new THREE.Mesh(flashGeo, flashMat);
+    flash.position.copy(pos);
+    this.scene.add(flash);
+
+    let elapsed = 0;
+    const anim = () => {
+      if (this.disposed) return;
+      elapsed += 0.06;
+      const s = 1 + elapsed * maxScale;
+      ring.scale.set(s, s, s);
+      ringMat.opacity = Math.max(0, 0.95 - elapsed * 0.95);
+      const fs = 1 + elapsed * (maxScale * 0.6);
+      flash.scale.set(fs, fs, fs);
+      flashMat.opacity = Math.max(0, 0.9 - elapsed * 1.3);
+      if (elapsed < 1) {
+        requestAnimationFrame(anim);
+      } else {
+        this.scene.remove(ring);
+        this.scene.remove(flash);
+        ringGeo.dispose();
+        ringMat.dispose();
+        flashGeo.dispose();
+        flashMat.dispose();
+      }
+    };
+    anim();
+  }
+
+  private launchRobberDramatically(
+    r: GameEngine['robbers'][number],
+    kind: 'punch' | 'kick' | 'turbo',
+  ) {
+    r.hitsTaken += 1;
+    const awayX = r.pos.x - this.tobiPos.x;
+    const awayZ = r.pos.z - this.tobiPos.z;
+    const awayLen = Math.hypot(awayX, awayZ);
+    const dirX = awayLen > 0.05 ? awayX / awayLen : Math.sin(this.tobiRotY);
+    const dirZ = awayLen > 0.05 ? awayZ / awayLen : Math.cos(this.tobiRotY);
+
+    // Face robber on impact
+    this.tobiRotY = Math.atan2(dirX, dirZ);
+
+    const turboBonus = this.turboActive || kind === 'turbo' ? 14 : 0;
+    const comboBonus = Math.min(10, (r.hitsTaken - 1) * 4);
+    const horizSpeed = (kind === 'kick' ? 38 : 34) + turboBonus + comboBonus;
+    const upSpeed = (kind === 'kick' ? 31 : 27) + (this.turboActive ? 7 : 0) + comboBonus * 0.4;
+
+    r.vel.set(dirX * horizSpeed, upSpeed, dirZ * horizSpeed);
+    r.rotVel.set(
+      (Math.random() > 0.5 ? 1 : -1) * (12 + Math.random() * 6),
+      9 + Math.random() * 8,
+      (Math.random() > 0.5 ? 1 : -1) * (11 + Math.random() * 6),
+    );
+    r.pos.y = Math.max(r.pos.y, groundHeightAt(r.pos.x, r.pos.z)) + 0.35;
+    r.airborne = true;
+    r.bounced = false;
+    r.trailTimer = 0;
+
+    const hitPos = new THREE.Vector3(r.pos.x, r.pos.y + 1.1, r.pos.z);
+    this.spawnCombatBurst(hitPos, kind === 'kick' ? 0x38bdf8 : 0xf97316, 9);
+    soundManager.playCombatHit(true);
+    this.camShake = Math.max(this.camShake, 0.55);
+
+    const isFirstTakedown = !r.defeated;
+    r.defeated = true;
+
+    if (r.hitsTaken >= 2) {
+      this.callbacks.onNotice?.(
+        `BEAT-UP COMBO x${r.hitsTaken}! Tobi's ${kind} blasted the robber across the skyline!`,
+      );
+    } else {
+      this.callbacks.onNotice?.(
+        kind === 'kick'
+          ? "BOOM! Tobi's spinning kick sent the robber flying through the air!"
+          : "WHAM! Tobi's super punch launched the robber sky-high!",
+      );
+    }
+
+    if (isFirstTakedown) {
+      this.callbacks.onRobberDefeated?.();
+    }
+  }
+
+  public performCombatAttack(kind: 'punch' | 'kick') {
+    if (this.paused || this.raceManager.active) return;
+    this.combatAnimKind = kind;
+    this.combatAnimTimer = 0.34;
+    this.combatComboStep = (this.combatComboStep + 1) % 4;
+
+    // Visual strike burst in front of Tobi
+    const strikeX = this.tobiPos.x + Math.sin(this.tobiRotY) * 1.1;
+    const strikeZ = this.tobiPos.z + Math.cos(this.tobiRotY) * 1.1;
+    this.spawnCombatBurst(
+      new THREE.Vector3(strikeX, this.tobiPos.y + (kind === 'kick' ? 0.85 : 1.3), strikeZ),
+      kind === 'kick' ? 0x38bdf8 : 0xfacc15,
+      4.5,
+    );
+
+    const reach = this.turboActive ? 6.5 : 4.9;
+    let struckAny = false;
+    for (const r of this.robbers) {
+      const dist = Math.hypot(r.pos.x - this.tobiPos.x, r.pos.z - this.tobiPos.z);
+      const dy = Math.abs(r.pos.y - this.tobiPos.y);
+      if (dist <= reach && dy <= 5.5) {
+        this.launchRobberDramatically(r, kind);
+        struckAny = true;
+      }
+    }
+
+    if (!struckAny) {
+      soundManager.playCombatHit(false);
     }
   }
 
@@ -1112,16 +1311,29 @@ export class GameEngine {
     return true;
   }
 
-  public startPhysicalRace(trackId: RaceTrackId, mode: RaceMode, rivalIds: SpeedsterId[]) {
+  public startPhysicalRace(
+    trackId: RaceTrackId,
+    mode: RaceMode,
+    rivalIds: SpeedsterId[],
+    cameraView?: RaceCameraView,
+  ) {
     this.activeInteriorId = null;
     this.paused = false;
-    this.raceManager.startRace(trackId, mode, rivalIds, this.flightLockHoursRemaining);
+    this.raceManager.startRace(trackId, mode, rivalIds, this.flightLockHoursRemaining, cameraView);
   }
 
   public stopPhysicalRace() {
     this.raceManager.stopRace();
     this.camera.fov = this.settings.cameraFov;
     this.camera.updateProjectionMatrix();
+  }
+
+  public setRaceCameraView(view: RaceCameraView) {
+    this.raceManager.setCameraView(view);
+  }
+
+  public cycleRaceCameraView(): RaceCameraView {
+    return this.raceManager.cycleCameraView();
   }
 
   public triggerRaceStepUp() {
@@ -1410,6 +1622,360 @@ export class GameEngine {
     };
   }
 
+  public triggerEmergenDisaster(
+    type: EmergenDisasterType,
+    target: string,
+  ): EmergenDisasterReport {
+    const targetCoords: Record<string, { pos: [number, number]; area: AreaId }> = {
+      'Village Centre Square': { pos: [0, -4], area: 'village_centre' },
+      'Oja Market Quarter': { pos: [32, 14], area: 'market_quarter' },
+      'Riverbank Crossing': { pos: [-22, 5], area: 'riverbank' },
+      'West Bank Orchard': { pos: [-52, 6], area: 'west_orchard' },
+      'Water Treatment Station': { pos: [20, -22], area: 'water_station' },
+      'Savanna Wildlife Outpost': { pos: [70, 10], area: 'savanna_outpost' },
+      'River Delta Wetlands': { pos: [-35, 85], area: 'river_delta' },
+      'Windmill Valley Power Station': { pos: [-60, -55], area: 'windmill_valley' },
+      'Hilltop Reservoir': { pos: [0, -64], area: 'hilltop_reservoir' },
+      "Fisherman's Haven Coast": { pos: [-24, 114], area: 'fishermans_haven' },
+      'Greenfields Belt': { pos: [54, -48], area: 'greenfields' },
+      'Highland Ridge': { pos: [66, -74], area: 'highland_ridge' },
+    };
+    const info = targetCoords[target] || { pos: [0, -4], area: 'village_centre' as AreaId };
+    const [tx, tz] = info.pos;
+    const baseY = groundHeightAt(tx, tz);
+    const zonePos = new THREE.Vector3(tx, baseY, tz);
+
+    const zoneBuildings = this.buildingGroups.filter(
+      (b) => b.area === info.area || Math.hypot(b.center[0] - tx, b.center[1] - tz) < 36,
+    );
+
+    const damageDistrictBuildings = (
+      ratio: number,
+      wallHex: number,
+      tiltAmount: number,
+    ): number => {
+      let damagedCount = 0;
+      const targetCount = Math.max(1, Math.ceil(zoneBuildings.length * ratio));
+      zoneBuildings.forEach((b, idx) => {
+        if (idx % 2 === 0 || damagedCount < targetCount) {
+          const meta = b.group.userData.buildingMeta;
+          if (meta) {
+            if (!meta.damaged) {
+              meta.damaged = true;
+              b.group.rotation.z = (idx % 2 === 0 ? 1 : -1) * tiltAmount;
+              b.group.rotation.x = tiltAmount * 0.5;
+              b.group.position.y -= 0.3;
+              if (meta.roofMesh) {
+                meta.roofMesh.rotation.z = idx % 2 === 0 ? -0.22 : 0.22;
+                meta.roofMesh.position.y -= 0.38;
+              }
+            }
+            if (meta.wallsMesh?.material instanceof THREE.MeshStandardMaterial) {
+              meta.wallsMesh.material.color.setHex(wallHex);
+            }
+            damagedCount++;
+          }
+        }
+      });
+      return damagedCount;
+    };
+
+    let damagedCount = 0;
+    let spawnedRobbersCount = 0;
+    let summary = '';
+
+    if (type === 'tsunami') {
+      // Towering 3D Ocean Tidal Wave Wall sweeping through the district + flood slabs + debris
+      const waveGroup = new THREE.Group();
+      const wallMat = new THREE.MeshStandardMaterial({
+        color: 0x0284c7,
+        roughness: 0.2,
+        transparent: true,
+        opacity: 0.82,
+      });
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(54, 13.5, 9), wallMat);
+      wall.position.y = 6.5;
+      waveGroup.add(wall);
+
+      const foamMat = new THREE.MeshStandardMaterial({
+        color: 0xe0f2fe,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.35,
+        roughness: 0.35,
+      });
+      const crest = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 54, 14), foamMat);
+      crest.rotation.z = Math.PI / 2;
+      crest.position.set(0, 12.8, 2.2);
+      waveGroup.add(crest);
+
+      waveGroup.position.set(tx, baseY, tz - 44);
+      this.scene.add(waveGroup);
+      this.tsunamiWaves.push({ mesh: waveGroup, dirX: 0, dirZ: 18, life: 0, maxLife: 5.5 });
+
+      // Flood puddles & floating driftwood debris
+      const floodSlab = new THREE.Mesh(
+        new THREE.CircleGeometry(24, 28),
+        new THREE.MeshStandardMaterial({
+          color: 0x0ea5e9,
+          roughness: 0.15,
+          transparent: true,
+          opacity: 0.56,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+        }),
+      );
+      floodSlab.rotation.x = -Math.PI / 2;
+      floodSlab.position.set(tx, baseY + 0.14, tz);
+      this.disasterDebrisGroup.add(floodSlab);
+
+      const crateGeo = new THREE.BoxGeometry(1.1, 0.7, 0.9);
+      const crateMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2 + Math.random() * 0.4;
+        const rad = 5 + Math.random() * 15;
+        const rx = tx + Math.cos(ang) * rad;
+        const rz = tz + Math.sin(ang) * rad;
+        const debris = new THREE.Mesh(crateGeo, crateMat);
+        debris.position.set(rx, groundHeightAt(rx, rz) + 0.32, rz);
+        debris.rotation.set(Math.random() * 0.5, Math.random() * 3, Math.random() * 0.5);
+        this.disasterDebrisGroup.add(debris);
+      }
+
+      damagedCount = damageDistrictBuildings(0.6, 0x1e3a4c, 0.15);
+      this.camShake = 1.45;
+      soundManager.playTsunamiWave();
+      soundManager.playEmergencySiren();
+      summary = `Massive Tsunami tidal wave flooded ${target}, shifting ${damagedCount} buildings and scattering flood debris.`;
+    } else if (type === 'fire') {
+      // 6 animated blazing fire & billowing smoke clusters + scorch marks
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2 + 0.3;
+        const rad = i === 0 ? 1.5 : 6 + Math.random() * 10;
+        const fx = tx + Math.cos(ang) * rad;
+        const fz = tz + Math.sin(ang) * rad;
+        const fy = groundHeightAt(fx, fz);
+
+        const cluster = new THREE.Group();
+        cluster.position.set(fx, fy, fz);
+
+        const flames: THREE.Mesh[] = [];
+        const smoke: THREE.Mesh[] = [];
+        for (let f = 0; f < 3; f++) {
+          const cone = new THREE.Mesh(
+            new THREE.ConeGeometry(0.95 - f * 0.22, 3.2 - f * 0.5, 8),
+            new THREE.MeshBasicMaterial({
+              color: f === 0 ? 0xf97316 : f === 1 ? 0xef4444 : 0xfacc15,
+              transparent: true,
+              opacity: 0.88,
+            }),
+          );
+          cone.position.set((f - 1) * 0.45, 1.4 + f * 0.2, (f % 2) * 0.3);
+          cluster.add(cone);
+          flames.push(cone);
+        }
+        for (let s = 0; s < 2; s++) {
+          const puff = new THREE.Mesh(
+            new THREE.SphereGeometry(1.1 + s * 0.35, 10, 8),
+            new THREE.MeshStandardMaterial({
+              color: 0x292524,
+              transparent: true,
+              opacity: 0.65,
+              roughness: 1,
+            }),
+          );
+          puff.position.set((s - 0.5) * 0.6, 3.6 + s * 1.4, 0);
+          cluster.add(puff);
+          smoke.push(puff);
+        }
+
+        const scorch = new THREE.Mesh(
+          new THREE.CircleGeometry(3.4, 16),
+          new THREE.MeshStandardMaterial({
+            color: 0x1c1917,
+            roughness: 1,
+            transparent: true,
+            opacity: 0.8,
+            polygonOffset: true,
+            polygonOffsetFactor: -1,
+          }),
+        );
+        scorch.rotation.x = -Math.PI / 2;
+        scorch.position.y = 0.05;
+        cluster.add(scorch);
+
+        this.disasterDebrisGroup.add(cluster);
+        this.disasterFireClusters.push({ group: cluster, flames, smoke, phase: Math.random() * 6 });
+      }
+
+      damagedCount = damageDistrictBuildings(0.6, 0x271d1a, 0.11);
+      this.camShake = 1.1;
+      soundManager.playStrikeShockwave();
+      soundManager.playEmergencySiren();
+      summary = `Inferno fires erupted across ${target}, charring ${damagedCount} buildings with heavy smoke plumes.`;
+    } else if (type === 'acid_rain') {
+      // Toxic green acid storm + glowing corrosive puddles + corroded structures
+      this.acidRainTimerSec = 28;
+      this.weather = 'acid_rain';
+      soundManager.setWeatherAmbience('acid_rain');
+
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2;
+        const rad = 3 + Math.random() * 14;
+        const px = tx + Math.cos(ang) * rad;
+        const pz = tz + Math.sin(ang) * rad;
+        const py = groundHeightAt(px, pz);
+        const pool = new THREE.Mesh(
+          new THREE.CircleGeometry(2.6 + Math.random() * 1.6, 18),
+          new THREE.MeshStandardMaterial({
+            color: 0x84cc16,
+            emissive: 0x65a30d,
+            emissiveIntensity: 0.65,
+            roughness: 0.25,
+            transparent: true,
+            opacity: 0.8,
+            polygonOffset: true,
+            polygonOffsetFactor: -1,
+          }),
+        );
+        pool.rotation.x = -Math.PI / 2;
+        pool.position.set(px, py + 0.07, pz);
+        this.disasterDebrisGroup.add(pool);
+        this.acidPools.push({ mesh: pool, phase: Math.random() * 6 });
+      }
+
+      damagedCount = damageDistrictBuildings(0.55, 0x365314, 0.09);
+      this.camShake = 0.7;
+      soundManager.playAcidSizzle();
+      soundManager.playEmergencySiren();
+      summary = `Corrosive Acid Rain storm hit ${target}, etching ${damagedCount} structures and leaving toxic green pools.`;
+    } else {
+      // Robbery Gang Raid: spawn 4 robbers with loot sacks + smashed crates + vandalized buildings
+      const offsets: [number, number][] = [
+        [-3.5, -2.5],
+        [4.0, -1.5],
+        [-2.0, 4.5],
+        [5.0, 3.5],
+      ];
+      for (const [ox, oz] of offsets) {
+        this.spawnRobberAt(tx + ox, tz + oz, true);
+        spawnedRobbersCount++;
+      }
+
+      // Smashed crates, scattered gold bricks & vandalism scorch marks
+      const debrisBoxGeo = new THREE.BoxGeometry(0.85, 0.55, 0.7);
+      const debrisBoxMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.9 });
+      const goldMat = new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        metalness: 0.75,
+        roughness: 0.25,
+      });
+      for (let i = 0; i < 10; i++) {
+        const rx = tx + (Math.random() - 0.5) * 16;
+        const rz = tz + (Math.random() - 0.5) * 16;
+        const ry = groundHeightAt(rx, rz);
+        const crate = new THREE.Mesh(debrisBoxGeo, debrisBoxMat);
+        crate.position.set(rx, ry + 0.24, rz);
+        crate.rotation.set(0.4 + Math.random(), Math.random() * 3, 0.5);
+        this.disasterDebrisGroup.add(crate);
+
+        if (i % 2 === 0) {
+          const gold = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.2), goldMat);
+          gold.position.set(rx + 0.6, ry + 0.1, rz + 0.4);
+          gold.rotation.y = Math.random() * 2;
+          this.disasterDebrisGroup.add(gold);
+        }
+      }
+
+      damagedCount = damageDistrictBuildings(0.45, 0x334155, 0.08);
+      this.camShake = 0.65;
+      soundManager.playEmergencySiren();
+      summary = `Syndicate Robbery Gang raided ${target}! ${spawnedRobbersCount} armed robbers vandalized ${damagedCount} buildings. Punch [Q] or Kick [K] to launch them!`;
+    }
+
+    // Safely evacuate nearby citizens to shelter square
+    let evacuatedCount = 0;
+    for (const n of this.npcEntries) {
+      if (n.mesh.position.distanceTo(zonePos) < 38) {
+        n.evacuated = true;
+        const safeAngle = evacuatedCount * 0.9;
+        const sx = -2 + Math.cos(safeAngle) * 7;
+        const sz = 24 + Math.sin(safeAngle) * 5;
+        n.mesh.position.set(sx, groundHeightAt(sx, sz), sz);
+        evacuatedCount++;
+      }
+    }
+
+    // Dispatch police, fire & ambulance vehicles
+    const responders: string[] = [];
+    for (const v of this.vehicleEntries) {
+      v.dispatchTarget = zonePos.clone();
+      v.dispatchTimer = 28;
+      responders.push(
+        v.kind === 'police'
+          ? 'Aqualand Police Cruiser'
+          : v.kind === 'fire'
+          ? 'Aqualand Fire Rescue'
+          : 'Health Post Ambulance',
+      );
+    }
+
+    // Spawn 2 interactive Rebuild Sites so players can repair the visual damage afterward
+    const rebuildPositions: [number, number][] = [
+      [tx - 4, tz + 3],
+      [tx + 5, tz - 3],
+    ];
+    rebuildPositions.forEach(([rx, rz], idx) => {
+      const rebuildId = `rebuild_${info.area}_${Date.now()}_${idx}`;
+      const rebuildObj: InteractiveObject = {
+        id: rebuildId,
+        name: `${target} ${type.replace('_', ' ').toUpperCase()} Rebuild Site #${idx + 1}`,
+        type: 'rebuild_site',
+        area: info.area,
+        position: [rx, 0, rz],
+        status: 'damaged',
+        prompt: `Press E to rebuild ${target} Structure #${idx + 1}`,
+      };
+      const mesh = createInteractiveProp(rebuildObj, this.textures);
+      this.scene.add(mesh);
+      this.objEntries.push({ mesh, data: rebuildObj });
+    });
+
+    return {
+      id: `emergen_${type}_${Date.now()}`,
+      type,
+      district: info.area,
+      districtLabel: target,
+      damagedStructuresCount: damagedCount,
+      totalStructuresInZone: Math.max(1, zoneBuildings.length),
+      evacuatedCount,
+      spawnedRobbersCount: spawnedRobbersCount || undefined,
+      respondersDispatched: responders,
+      summary,
+      timestamp: Date.now(),
+    };
+  }
+
+  public clearEmergenEffects() {
+    this.acidRainTimerSec = 0;
+    if (this.weather === 'acid_rain') {
+      this.weather = 'clear';
+      soundManager.setWeatherAmbience('clear');
+    }
+    this.disasterFireClusters = [];
+    this.acidPools = [];
+    for (const w of this.tsunamiWaves) {
+      this.scene.remove(w.mesh);
+    }
+    this.tsunamiWaves = [];
+    while (this.disasterDebrisGroup.children.length > 0) {
+      const c = this.disasterDebrisGroup.children[0] as THREE.Mesh;
+      c.geometry?.dispose();
+      this.disasterDebrisGroup.remove(c);
+    }
+    soundManager.playSuccess();
+    this.callbacks.onNotice?.('Emergen storm & disaster hazards cleared!');
+  }
+
   public restoreDamagedDistrict(area: AreaId) {
     for (const b of this.buildingGroups) {
       if (b.area === area) {
@@ -1428,6 +1994,17 @@ export class GameEngine {
         }
       }
     }
+    this.acidRainTimerSec = 0;
+    if (this.weather === 'acid_rain') {
+      this.weather = 'clear';
+      soundManager.setWeatherAmbience('clear');
+    }
+    this.disasterFireClusters = [];
+    this.acidPools = [];
+    for (const w of this.tsunamiWaves) {
+      this.scene.remove(w.mesh);
+    }
+    this.tsunamiWaves = [];
     // Clear debris & return evacuated NPCs home
     while (this.disasterDebrisGroup.children.length > 0) {
       const c = this.disasterDebrisGroup.children[0] as THREE.Mesh;
@@ -1492,6 +2069,9 @@ export class GameEngine {
     if (this.raceManager.active) {
       if (e.code === 'KeyB' && !e.repeat) {
         this.raceManager.triggerStepUpBoost();
+      } else if ((e.code === 'KeyC' || e.code === 'KeyV') && !e.repeat) {
+        this.raceManager.cycleCameraView();
+        soundManager.playClick();
       } else if (e.code === 'Digit1' && !e.repeat) this.raceManager.triggerAbility('turbo_burst');
       else if (e.code === 'Digit2' && !e.repeat) this.raceManager.triggerAbility('energy_shield');
       else if (e.code === 'Digit3' && !e.repeat) this.raceManager.triggerAbility('time_stop');
@@ -1509,17 +2089,10 @@ export class GameEngine {
       this.toggleTimeStop();
     } else if ((e.code === (kb.reverseTime || 'KeyO')) && !e.repeat) {
       this.triggerReverseTime();
-    } else if (e.code === 'KeyF' && !e.repeat) {
-      // Punch, kick & launch nearby armed robbers
-      for (const r of this.robbers) {
-        if (!r.defeated && r.mesh.position.distanceTo(this.tobiPos) < 3.2) {
-          r.defeated = true;
-          r.vel.set((Math.random() - 0.5) * 22, 18, (Math.random() - 0.5) * 22);
-          soundManager.playCombatHit(true);
-          this.callbacks.onRobberDefeated?.();
-          break;
-        }
-      }
+    } else if (e.code === 'KeyQ' && !e.repeat) {
+      this.performCombatAttack('punch');
+    } else if ((e.code === 'KeyK' || e.code === 'KeyC') && !e.repeat) {
+      this.performCombatAttack('kick');
     } else if (e.code === kb.runToggle && !e.repeat) {
       this.toggleRunMode();
       soundManager.playClick();
@@ -1794,44 +2367,62 @@ export class GameEngine {
       dt,
     );
 
-    if (this.flightActive && !this.isGrounded) {
-      const t = this.clock.elapsedTime;
-      this.tobi.leftLeg.rotation.x = THREE.MathUtils.damp(this.tobi.leftLeg.rotation.x, 0.34, 8, dt);
-      this.tobi.rightLeg.rotation.x = THREE.MathUtils.damp(this.tobi.rightLeg.rotation.x, 0.22, 8, dt);
-      this.tobi.leftArm.rotation.x = THREE.MathUtils.damp(this.tobi.leftArm.rotation.x, 0.78, 8, dt);
-      this.tobi.rightArm.rotation.x = THREE.MathUtils.damp(this.tobi.rightArm.rotation.x, 0.78, 8, dt);
-      this.tobi.bodyPivot.position.y = Math.sin(t * 3.2) * 0.07;
-    } else if (!this.isGrounded) {
-      this.tobi.leftLeg.rotation.x = THREE.MathUtils.damp(this.tobi.leftLeg.rotation.x, 0.45, 10, dt);
-      this.tobi.rightLeg.rotation.x = THREE.MathUtils.damp(this.tobi.rightLeg.rotation.x, -0.35, 10, dt);
-      this.tobi.leftArm.rotation.x = THREE.MathUtils.damp(this.tobi.leftArm.rotation.x, -0.6, 10, dt);
-      this.tobi.rightArm.rotation.x = THREE.MathUtils.damp(this.tobi.rightArm.rotation.x, -0.6, 10, dt);
-    } else if (horizSpeed > 0.35) {
-      const turboOnGround = this.turboActive;
-      const freq = turboOnGround ? 26.0 : sprinting ? 14.0 : 8.2;
-      const amp = turboOnGround ? 1.15 : sprinting ? 0.95 : 0.55;
-      this.walkCycle += dt * freq;
-      const swing = Math.sin(this.walkCycle) * amp;
-      this.tobi.leftLeg.rotation.x = swing;
-      this.tobi.rightLeg.rotation.x = -swing;
-      this.tobi.leftArm.rotation.x = -swing * 0.9;
-      this.tobi.rightArm.rotation.x = swing * 0.9;
-      this.tobi.bodyPivot.position.y =
-        Math.abs(Math.cos(this.walkCycle)) * (turboOnGround ? 0.11 : sprinting ? 0.08 : 0.05);
-
-      this.stepTimer += dt * (turboOnGround ? 5.2 : sprinting ? 3.0 : 1.9);
-      if (this.stepTimer >= 1) {
-        this.stepTimer = 0;
-        soundManager.playFootstep(this.detectSurface(nx, nz));
+    if (this.combatAnimTimer > 0) {
+      this.combatAnimTimer = Math.max(0, this.combatAnimTimer - dt);
+      const p = Math.sin((1 - this.combatAnimTimer / 0.34) * Math.PI);
+      if (this.combatAnimKind === 'punch') {
+        const useRight = this.combatComboStep % 2 === 0;
+        this.tobi.rightArm.rotation.x = useRight ? -1.65 * p : 0.45 * p;
+        this.tobi.leftArm.rotation.x = useRight ? 0.45 * p : -1.65 * p;
+        this.tobi.bodyPivot.rotation.y = (useRight ? 0.36 : -0.36) * p;
+      } else {
+        this.tobi.rightLeg.rotation.x = -1.7 * p;
+        this.tobi.leftLeg.rotation.x = 0.25 * p;
+        this.tobi.leftArm.rotation.x = -0.8 * p;
+        this.tobi.rightArm.rotation.x = 0.7 * p;
+        this.tobi.bodyPivot.rotation.x = -0.32 * p;
       }
     } else {
-      // Idle breathing
-      const t = this.clock.elapsedTime;
-      this.tobi.leftLeg.rotation.x = THREE.MathUtils.damp(this.tobi.leftLeg.rotation.x, 0, 10, dt);
-      this.tobi.rightLeg.rotation.x = THREE.MathUtils.damp(this.tobi.rightLeg.rotation.x, 0, 10, dt);
-      this.tobi.leftArm.rotation.x = THREE.MathUtils.damp(this.tobi.leftArm.rotation.x, Math.sin(t * 1.5) * 0.04, 8, dt);
-      this.tobi.rightArm.rotation.x = THREE.MathUtils.damp(this.tobi.rightArm.rotation.x, -Math.sin(t * 1.5) * 0.04, 8, dt);
-      this.tobi.bodyPivot.position.y = Math.sin(t * 2) * 0.015;
+      this.tobi.bodyPivot.rotation.y = THREE.MathUtils.damp(this.tobi.bodyPivot.rotation.y, 0, 12, dt);
+      if (this.flightActive && !this.isGrounded) {
+        const t = this.clock.elapsedTime;
+        this.tobi.leftLeg.rotation.x = THREE.MathUtils.damp(this.tobi.leftLeg.rotation.x, 0.34, 8, dt);
+        this.tobi.rightLeg.rotation.x = THREE.MathUtils.damp(this.tobi.rightLeg.rotation.x, 0.22, 8, dt);
+        this.tobi.leftArm.rotation.x = THREE.MathUtils.damp(this.tobi.leftArm.rotation.x, 0.78, 8, dt);
+        this.tobi.rightArm.rotation.x = THREE.MathUtils.damp(this.tobi.rightArm.rotation.x, 0.78, 8, dt);
+        this.tobi.bodyPivot.position.y = Math.sin(t * 3.2) * 0.07;
+      } else if (!this.isGrounded) {
+        this.tobi.leftLeg.rotation.x = THREE.MathUtils.damp(this.tobi.leftLeg.rotation.x, 0.45, 10, dt);
+        this.tobi.rightLeg.rotation.x = THREE.MathUtils.damp(this.tobi.rightLeg.rotation.x, -0.35, 10, dt);
+        this.tobi.leftArm.rotation.x = THREE.MathUtils.damp(this.tobi.leftArm.rotation.x, -0.6, 10, dt);
+        this.tobi.rightArm.rotation.x = THREE.MathUtils.damp(this.tobi.rightArm.rotation.x, -0.6, 10, dt);
+      } else if (horizSpeed > 0.35) {
+        const turboOnGround = this.turboActive;
+        const freq = turboOnGround ? 26.0 : sprinting ? 14.0 : 8.2;
+        const amp = turboOnGround ? 1.15 : sprinting ? 0.95 : 0.55;
+        this.walkCycle += dt * freq;
+        const swing = Math.sin(this.walkCycle) * amp;
+        this.tobi.leftLeg.rotation.x = swing;
+        this.tobi.rightLeg.rotation.x = -swing;
+        this.tobi.leftArm.rotation.x = -swing * 0.9;
+        this.tobi.rightArm.rotation.x = swing * 0.9;
+        this.tobi.bodyPivot.position.y =
+          Math.abs(Math.cos(this.walkCycle)) * (turboOnGround ? 0.11 : sprinting ? 0.08 : 0.05);
+
+        this.stepTimer += dt * (turboOnGround ? 5.2 : sprinting ? 3.0 : 1.9);
+        if (this.stepTimer >= 1) {
+          this.stepTimer = 0;
+          soundManager.playFootstep(this.detectSurface(nx, nz));
+        }
+      } else {
+        // Idle breathing
+        const t = this.clock.elapsedTime;
+        this.tobi.leftLeg.rotation.x = THREE.MathUtils.damp(this.tobi.leftLeg.rotation.x, 0, 10, dt);
+        this.tobi.rightLeg.rotation.x = THREE.MathUtils.damp(this.tobi.rightLeg.rotation.x, 0, 10, dt);
+        this.tobi.leftArm.rotation.x = THREE.MathUtils.damp(this.tobi.leftArm.rotation.x, Math.sin(t * 1.5) * 0.04, 8, dt);
+        this.tobi.rightArm.rotation.x = THREE.MathUtils.damp(this.tobi.rightArm.rotation.x, -Math.sin(t * 1.5) * 0.04, 8, dt);
+        this.tobi.bodyPivot.position.y = Math.sin(t * 2) * 0.015;
+      }
     }
 
     // Animated Flash Turbo / Flight speed trail particles, light streaks, shock rings & afterimages
@@ -1954,26 +2545,41 @@ export class GameEngine {
     // Ground contact shadow stays anchored on terrain underneath jump/flight
     this.tobi.contactShadow.position.y = groundY - this.tobiPos.y + 0.04;
 
-    // Update Robbers physics & Supersonic Turbo launch impact
+    // Update Robbers physics, mid-air tumbling trails & Supersonic Turbo launch impact
     for (const r of this.robbers) {
-      if (r.defeated) {
+      if (r.airborne) {
         r.pos.addScaledVector(r.vel, dt);
-        r.vel.y -= 24 * dt;
+        r.vel.y -= 20 * dt;
+        r.mesh.rotation.x += r.rotVel.x * dt;
+        r.mesh.rotation.y += r.rotVel.y * dt;
+        r.mesh.rotation.z += r.rotVel.z * dt;
+
+        r.trailTimer += dt;
+        if (r.trailTimer >= 0.08 && r.pos.y > groundHeightAt(r.pos.x, r.pos.z) + 1.5) {
+          r.trailTimer = 0;
+          this.spawnCombatBurst(r.pos.clone(), 0xfb923c, 2.2);
+        }
+
         const groundR = groundHeightAt(r.pos.x, r.pos.z);
         if (r.pos.y <= groundR) {
           r.pos.y = groundR;
-          r.vel.set(0, 0, 0);
-          r.mesh.rotation.z = Math.PI / 2; // knocked down
-        } else {
-          r.mesh.rotation.x += dt * 8;
-          r.mesh.rotation.y += dt * 6;
+          if (!r.bounced && Math.abs(r.vel.y) > 7.5) {
+            r.vel.y = Math.abs(r.vel.y) * 0.44;
+            r.vel.x *= 0.56;
+            r.vel.z *= 0.56;
+            r.bounced = true;
+            this.spawnCombatBurst(r.pos.clone(), 0xfde047, 4.0);
+            soundManager.playCombatHit(false);
+          } else {
+            r.vel.set(0, 0, 0);
+            r.rotVel.set(0, 0, 0);
+            r.airborne = false;
+            r.mesh.rotation.set(Math.PI / 2, r.mesh.rotation.y, 0);
+          }
         }
         r.mesh.position.copy(r.pos);
-      } else if (this.turboActive && r.mesh.position.distanceTo(this.tobiPos) < 2.5) {
-        r.defeated = true;
-        r.vel.set(this.tobiVel.x * 0.85, 22, this.tobiVel.z * 0.85);
-        soundManager.playSuccess();
-        this.callbacks.onRobberDefeated?.();
+      } else if (!r.defeated && this.turboActive && r.mesh.position.distanceTo(this.tobiPos) < 2.8) {
+        this.launchRobberDramatically(r, 'turbo');
       }
     }
   }
@@ -2041,7 +2647,18 @@ export class GameEngine {
     const isNight = this.timeOfDay < 5.5 || this.timeOfDay > 19.2;
     const isSunset = (this.timeOfDay >= 17.2 && this.timeOfDay <= 19.2) || (this.timeOfDay >= 5.5 && this.timeOfDay <= 7.2);
 
-    if (this.weather === 'light_rain' || this.weather === 'heavy_rain' || this.weather === 'cloudy') {
+    if (this.acidRainTimerSec > 0) {
+      this.acidRainTimerSec = Math.max(0, this.acidRainTimerSec - dt);
+      if (this.acidRainTimerSec === 0 && this.weather === 'acid_rain') {
+        this.weather = 'clear';
+        soundManager.setWeatherAmbience('clear');
+      }
+    }
+
+    const isAcidStorm = this.acidRainTimerSec > 0 || this.weather === 'acid_rain';
+    if (isAcidStorm) {
+      _skyCurr.copy(_skyAcid);
+    } else if (this.weather === 'light_rain' || this.weather === 'heavy_rain' || this.weather === 'cloudy') {
       _skyCurr.copy(_skyRain);
     } else if (isNight) {
       _skyCurr.copy(_skyNight);
@@ -2055,7 +2672,9 @@ export class GameEngine {
     if (this.scene.fog instanceof THREE.FogExp2) {
       this.scene.fog.color.lerp(_skyCurr, 0.05);
       const targetDensity =
-        this.weather === 'morning_mist'
+        isAcidStorm
+          ? 0.025
+          : this.weather === 'morning_mist'
           ? 0.024
           : this.weather === 'heavy_rain'
           ? 0.02
@@ -2063,7 +2682,7 @@ export class GameEngine {
       this.scene.fog.density = THREE.MathUtils.lerp(this.scene.fog.density, targetDensity, 0.04);
     }
 
-    this.sunLight.intensity = isNight ? 0.25 : isSunset ? 0.95 : this.weather === 'heavy_rain' ? 0.7 : 1.35;
+    this.sunLight.intensity = isNight ? 0.25 : isSunset ? 0.95 : isAcidStorm || this.weather === 'heavy_rain' ? 0.72 : 1.35;
     this.hemiLight.intensity = isNight ? 0.35 : 0.85;
     this.villageLantern.intensity = isNight ? 2.5 : 0;
     this.marketLantern.intensity = isNight ? 2.6 : 0;
@@ -2101,19 +2720,51 @@ export class GameEngine {
       THREE.MathUtils.lerp(0.34, 0.76, qNorm),
     );
 
-    // Rain particle animation
-    const raining = this.weather === 'light_rain' || this.weather === 'heavy_rain';
+    // Rain / Acid Rain particle animation
+    const raining = this.weather === 'light_rain' || this.weather === 'heavy_rain' || isAcidStorm;
     this.rainPoints.visible = raining;
     if (raining) {
+      const rainMat = this.rainPoints.material as THREE.PointsMaterial;
+      rainMat.color.setHex(isAcidStorm ? 0xa3e635 : 0xcbd5e1);
+      rainMat.size = isAcidStorm ? 0.17 : 0.12;
       this.rainPoints.position.set(this.tobiPos.x, 0, this.tobiPos.z);
       const pos = this.rainPoints.geometry.attributes.position as THREE.BufferAttribute;
-      const speed = this.weather === 'heavy_rain' ? 22 : 14;
+      const speed = isAcidStorm || this.weather === 'heavy_rain' ? 23 : 14;
       for (let i = 0; i < pos.count; i++) {
         let y = pos.getY(i) - speed * dt;
         if (y < 0) y = 24;
         pos.setY(i, y);
       }
       pos.needsUpdate = true;
+    }
+
+    // Animate Emergen Disaster Visual Effects (Tsunami Waves, Fires, Acid Pools)
+    for (let i = this.tsunamiWaves.length - 1; i >= 0; i--) {
+      const w = this.tsunamiWaves[i];
+      w.life += dt;
+      w.mesh.position.x += w.dirX * dt;
+      w.mesh.position.z += w.dirZ * dt;
+      w.mesh.position.y += Math.sin(w.life * 4) * 0.03;
+      if (w.life >= w.maxLife) {
+        this.scene.remove(w.mesh);
+        this.tsunamiWaves.splice(i, 1);
+      }
+    }
+    for (const fc of this.disasterFireClusters) {
+      fc.phase += dt * 7;
+      fc.flames.forEach((cone, idx) => {
+        const s = 0.8 + Math.sin(fc.phase + idx * 1.5) * 0.28;
+        cone.scale.set(1, s, 1);
+      });
+      fc.smoke.forEach((puff, idx) => {
+        puff.position.y = 3.4 + ((fc.phase * 0.35 + idx * 1.2) % 3.4);
+      });
+    }
+    for (const ap of this.acidPools) {
+      ap.phase += dt * 3;
+      if (ap.mesh.material instanceof THREE.MeshStandardMaterial) {
+        ap.mesh.material.emissiveIntensity = 0.45 + Math.sin(ap.phase) * 0.25;
+      }
     }
 
     // Animate leak & clean water particle emitters

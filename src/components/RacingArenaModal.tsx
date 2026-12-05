@@ -5,15 +5,20 @@
  * live 3D Three.js racing on the actual world track.
  */
 import React, { useState } from 'react';
-import { Zap, Trophy, Play, X, ShieldAlert, Flag, Users } from 'lucide-react';
-import { RaceBestRecord, RaceMode, RaceTrackId, SpeedsterId } from '../types';
+import { Zap, Trophy, Play, X, ShieldAlert, Flag, Users, Camera } from 'lucide-react';
+import { RaceBestRecord, RaceCameraView, RaceMode, RaceTrackId, SpeedsterId } from '../types';
 import { RACE_TRACKS, SPEEDSTER_PROFILES } from '../game/worldCatalog';
 import { soundManager } from '../audio/soundManager';
 
 interface RacingArenaModalProps {
   flightLockedHoursRemaining: number;
   raceRecords?: Partial<Record<RaceTrackId, RaceBestRecord>>;
-  onLaunchRace: (trackId: RaceTrackId, mode: RaceMode, rivalIds: SpeedsterId[]) => void;
+  onLaunchRace: (
+    trackId: RaceTrackId,
+    mode: RaceMode,
+    rivalIds: SpeedsterId[],
+    cameraView: RaceCameraView,
+  ) => void;
   onClose: () => void;
 }
 
@@ -39,6 +44,7 @@ export const RacingArenaModal: React.FC<RacingArenaModalProps> = ({
 }) => {
   const [selectedTrack, setSelectedTrack] = useState<RaceTrackId>('speed_dome');
   const [selectedMode, setSelectedMode] = useState<RaceMode>('championship');
+  const [selectedCameraView, setSelectedCameraView] = useState<RaceCameraView>('player');
   const [selectedRivals, setSelectedRivals] = useState<SpeedsterId[]>([
     'sonic',
     'flash',
@@ -207,6 +213,39 @@ export const RacingArenaModal: React.FC<RacingArenaModalProps> = ({
             </div>
           </div>
 
+          {/* 4. Camera View Selector */}
+          <div>
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2 flex items-center space-x-1.5">
+              <Camera className="w-3.5 h-3.5 text-cyan-400" />
+              <span>Starting Camera View (Switch Anytime with [C] or [V])</span>
+            </span>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { id: 'first_person', label: '1st Person View', desc: 'Eye-level supersonic POV down the track.' },
+                  { id: 'player', label: "Player's View", desc: 'Over-the-shoulder speedster chase camera.' },
+                  { id: 'side', label: 'Side View', desc: 'Cinematic lateral side-by-side tracking angle.' },
+                ] as const
+              ).map((cam) => (
+                <button
+                  key={cam.id}
+                  onClick={() => {
+                    soundManager.playClick();
+                    setSelectedCameraView(cam.id);
+                  }}
+                  className={`p-2.5 rounded-xl border text-left transition-colors ${
+                    selectedCameraView === cam.id
+                      ? 'bg-cyan-950/75 border-cyan-400 text-white'
+                      : 'bg-slate-800/50 hover:bg-slate-800 border-slate-700 text-slate-300'
+                  }`}
+                >
+                  <div className="text-xs font-bold">{cam.label}</div>
+                  <div className="text-[10px] text-slate-400 leading-tight mt-0.5">{cam.desc}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* Step Up & Battle Spectrum Info */}
           <div className="bg-slate-950/80 border border-amber-500/40 rounded-xl p-3.5 text-xs text-slate-300 space-y-1.5">
             <div className="flex items-center space-x-2 text-amber-300 font-bold">
@@ -215,7 +254,8 @@ export const RacingArenaModal: React.FC<RacingArenaModalProps> = ({
             </div>
             <p className="leading-relaxed">
               Drive manually in full 3D (<strong className="text-white">W/S</strong> throttle &amp; brake,{' '}
-              <strong className="text-white">A/D</strong> steer lanes). Activate{' '}
+              <strong className="text-white">A/D</strong> steer lanes,{' '}
+              <strong className="text-cyan-300">C / V</strong> cycle camera views). Activate{' '}
               <strong className="text-amber-300">Step Up [B]</strong> anytime mid-race for{' '}
               <strong>3,200 MPH</strong> overdrive to overtake Sonic &amp; Flash — triggers a{' '}
               <strong className="text-rose-300">10 in-game hour Flight Lock</strong> tradeoff! Use keys{' '}
@@ -243,7 +283,7 @@ export const RacingArenaModal: React.FC<RacingArenaModalProps> = ({
           <button
             onClick={() => {
               soundManager.playClick();
-              onLaunchRace(selectedTrack, selectedMode, selectedRivals);
+              onLaunchRace(selectedTrack, selectedMode, selectedRivals, selectedCameraView);
             }}
             className="flex-1 max-w-md flex items-center justify-center space-x-2 bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-white font-black py-3 rounded-xl shadow-xl transition-all text-sm uppercase tracking-wider"
           >

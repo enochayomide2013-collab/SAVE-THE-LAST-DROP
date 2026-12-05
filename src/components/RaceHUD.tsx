@@ -16,12 +16,14 @@ import {
   X,
   FastForward,
   AlertTriangle,
+  Camera,
 } from 'lucide-react';
-import { BattleAbilityId, RaceHudState } from '../types';
+import { BattleAbilityId, RaceCameraView, RaceHudState } from '../types';
 import { soundManager } from '../audio/soundManager';
 
 interface RaceHUDProps {
   raceState: RaceHudState;
+  onChangeCameraView: (view: RaceCameraView) => void;
   onTriggerStepUp: () => void;
   onTriggerAbility: (id: BattleAbilityId) => void;
   onRestartRace: () => void;
@@ -46,6 +48,7 @@ const ABILITIES: Array<{
 
 export const RaceHUD: React.FC<RaceHUDProps> = ({
   raceState,
+  onChangeCameraView,
   onTriggerStepUp,
   onTriggerAbility,
   onRestartRace,
@@ -78,7 +81,41 @@ export const RaceHUD: React.FC<RaceHUDProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center space-x-2 pointer-events-auto">
+        <div className="flex flex-wrap items-center justify-end gap-2 pointer-events-auto">
+          {/* 3-Mode Camera View Selector */}
+          <div className="bg-slate-950/90 border border-slate-700 p-1 rounded-xl shadow-xl flex items-center space-x-1">
+            <span className="px-1.5 text-[10px] font-bold text-slate-400 hidden sm:flex items-center space-x-1">
+              <Camera className="w-3 h-3 text-cyan-400" />
+              <span>[C]</span>
+            </span>
+            {(
+              [
+                { id: 'first_person', label: '1st Person' },
+                { id: 'player', label: "Player's View" },
+                { id: 'side', label: 'Side View' },
+              ] as const
+            ).map((opt) => {
+              const active = raceState.cameraView === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    soundManager.playClick();
+                    onChangeCameraView(opt.id);
+                  }}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
+                    active
+                      ? 'bg-cyan-600 text-white shadow'
+                      : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
           <div className="bg-slate-950/90 border border-cyan-500/60 px-4 py-2 rounded-xl shadow-xl text-center">
             <div className="text-[10px] uppercase tracking-wider text-slate-400">Position</div>
             <div className="text-xl font-black text-amber-300 leading-tight">
@@ -119,7 +156,7 @@ export const RaceHUD: React.FC<RaceHUDProps> = ({
         <div className="self-center my-auto flex flex-col items-center">
           <div className="bg-slate-950/90 border-2 border-amber-400 px-10 py-6 rounded-3xl shadow-2xl text-center">
             <div className="text-xs font-bold uppercase tracking-widest text-amber-300 mb-1">
-              Hold W to Accelerate &bull; A / D Steer
+              Hold W to Accelerate &bull; A / D Steer &bull; [C / V] Switch Camera
             </div>
             <div className="text-6xl font-black text-white">
               {raceState.countdownValue > 0 ? raceState.countdownValue : 'GO!'}

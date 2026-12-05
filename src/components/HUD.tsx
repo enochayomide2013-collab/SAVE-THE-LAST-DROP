@@ -72,6 +72,8 @@ interface HUDProps {
   onToggleFlight: () => void;
   onToggleTimeStop?: () => void;
   onTriggerReverseTime?: () => void;
+  onPunch?: () => void;
+  onKick?: () => void;
   onExitInterior?: () => void;
   onToggleMissionTrail: () => void;
   onToggleFlashlight: () => void;
@@ -118,6 +120,8 @@ export const HUD: React.FC<HUDProps> = ({
   onToggleFlight,
   onToggleTimeStop,
   onTriggerReverseTime,
+  onPunch,
+  onKick,
   onExitInterior,
   onToggleMissionTrail,
   onToggleFlashlight,
@@ -167,6 +171,8 @@ export const HUD: React.FC<HUDProps> = ({
         return 'Heavy Rain';
       case 'morning_mist':
         return 'Morning Mist';
+      case 'acid_rain':
+        return 'Acid Rain';
     }
   };
 
@@ -671,6 +677,28 @@ export const HUD: React.FC<HUDProps> = ({
                     ? `${Math.ceil(timeAbilities!.reverseTimeCooldownSec)}s`
                     : 'Rewind [O]'}
                 </span>
+              </button>
+
+              <button
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onPunch?.();
+                }}
+                className="px-2.5 py-2 rounded-xl border bg-rose-950/80 hover:bg-rose-900 border-rose-500/70 text-rose-100 transition-colors flex items-center space-x-1 text-xs font-bold"
+                title="Punch nearby robbers sky-high [Q]"
+              >
+                <span>Punch [Q]</span>
+              </button>
+
+              <button
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onKick?.();
+                }}
+                className="px-2.5 py-2 rounded-xl border bg-orange-950/80 hover:bg-orange-900 border-orange-500/70 text-orange-100 transition-colors flex items-center space-x-1 text-xs font-bold"
+                title="Spinning Kick — launch robbers dramatically through the air [K]"
+              >
+                <span>Kick [K]</span>
               </button>
 
               <button

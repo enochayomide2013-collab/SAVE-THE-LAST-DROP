@@ -12,6 +12,8 @@ import {
   ChallengeId,
   ChapterId,
   DialogueChoice,
+  EmergenDisasterReport,
+  EmergenDisasterType,
   EmergencyDisasterEvent,
   GameMode,
   GameSaveData,
@@ -26,6 +28,7 @@ import {
   PhonePhoto,
   PhoneSettings,
   RaceBestRecord,
+  RaceCameraView,
   RaceHudState,
   RaceMode,
   RaceTrackId,
@@ -140,6 +143,7 @@ const INITIAL_TIME_ABILITIES: TimeAbilityState = {
 const INITIAL_RACE_STATE: RaceHudState = {
   active: false,
   phase: 'idle',
+  cameraView: 'player',
   countdownValue: 0,
   trackId: 'speed_dome',
   trackName: 'Aqualand Sonic Speed Dome',
@@ -420,7 +424,13 @@ export default function App() {
     trackId: RaceTrackId;
     mode: RaceMode;
     rivalIds: SpeedsterId[];
-  }>({ trackId: 'speed_dome', mode: 'championship', rivalIds: ['sonic', 'flash', 'reverse_flash'] });
+    cameraView: RaceCameraView;
+  }>({
+    trackId: 'speed_dome',
+    mode: 'championship',
+    rivalIds: ['sonic', 'flash', 'reverse_flash'],
+    cameraView: 'player',
+  });
   const [notification, setNotification] = useState<string | null>(null);
   const notifTimerRef = useRef<number>(0);
 
@@ -2043,6 +2053,12 @@ export default function App() {
           onTriggerReverseTime={() => {
             engineRef.current?.triggerReverseTime();
           }}
+          onPunch={() => {
+            engineRef.current?.performCombatAttack('punch');
+          }}
+          onKick={() => {
+            engineRef.current?.performCombatAttack('kick');
+          }}
           onExitInterior={() => {
             engineRef.current?.exitInterior();
           }}
@@ -2084,6 +2100,10 @@ export default function App() {
       {gameState === 'racing' && (
         <RaceHUD
           raceState={raceState}
+          onChangeCameraView={(view) => {
+            setLastRaceConfig((prev) => ({ ...prev, cameraView: view }));
+            engineRef.current?.setRaceCameraView(view);
+          }}
           onTriggerStepUp={() => {
             const activated = engineRef.current?.triggerRaceStepUp();
             if (activated) {
@@ -2099,6 +2119,7 @@ export default function App() {
               lastRaceConfig.trackId,
               lastRaceConfig.mode,
               lastRaceConfig.rivalIds,
+              lastRaceConfig.cameraView,
             );
           }}
           onQuitRace={() => {
@@ -2156,10 +2177,10 @@ export default function App() {
         <RacingArenaModal
           flightLockedHoursRemaining={flightLockedHours}
           raceRecords={saveData.raceRecords}
-          onLaunchRace={(trackId, mode, rivalIds) => {
-            setLastRaceConfig({ trackId, mode, rivalIds });
+          onLaunchRace={(trackId, mode, rivalIds, cameraView) => {
+            setLastRaceConfig({ trackId, mode, rivalIds, cameraView });
             setGameState('racing');
-            engineRef.current?.startPhysicalRace(trackId, mode, rivalIds);
+            engineRef.current?.startPhysicalRace(trackId, mode, rivalIds, cameraView);
           }}
           onClose={() => setGameState('playing')}
         />
@@ -2216,6 +2237,64 @@ export default function App() {
               urgent: true,
             });
             return report;
+          }}
+          onTriggerEmergenDisaster={(type: EmergenDisasterType, target: string) => {
+            const report: EmergenDisasterReport | undefined =
+              engineRef.current?.triggerEmergenDisaster(type, target);
+            if (report) {
+              setDamagedDistricts((prev) => Array.from(new Set([...prev, report.district])));
+              const meta = AREA_METADATA[report.district];
+              const eventPos: [number, number, number] = meta
+                ? [meta.center[0] - 4, 0, meta.center[2] + 3]
+                : [0, 0, 0];
+              setDynamicEmergencies((prev) => [
+                {
+                  id: report.id,
+                  title:
+                    type === 'tsunami'
+                      ? `Tsunami Surge at ${report.districtLabel}`
+                      : type === 'fire'
+                      ? `Major Firestorm at ${report.districtLabel}`
+                      : type === 'acid_rain'
+                      ? `Toxic Acid Rain at ${report.districtLabel}`
+                      : `Armed Robberies at ${report.districtLabel}`,
+                  district: report.districtLabel,
+                  type,
+                  pos: eventPos,
+                  description: report.summary,
+                  resolved: false,
+                  severity: 'critical',
+                },
+                ...prev.slice(0, 7),
+              ]);
+
+              if (type === 'robbery') {
+                setEmergencyWaypoint({
+                  pos: eventPos,
+                  label: `Robbers at ${report.districtLabel}`,
+                  eventId: report.id,
+                });
+                engineRef.current?.setMissionWaypoint(eventPos, `Robbers at ${report.districtLabel}`);
+              }
+
+              pushNewsArticle({
+                time: 'Just now',
+                category: type === 'robbery' ? 'BREAKING CRIME' : 'EMERGEN ALERT',
+                title: `${type.replace('_', ' ').toUpperCase()} AT ${report.districtLabel.toUpperCase()}!`,
+                content: report.summary,
+                urgent: true,
+              });
+              showNotice(
+                type === 'robbery'
+                  ? `ROBBERIES ACTIVE at ${report.districtLabel}! Punch [Q] or Kick [K] to send robbers flying!`
+                  : `EMERGEN ${type.replace('_', ' ').toUpperCase()} active at ${report.districtLabel}!`,
+              );
+            }
+            return report;
+          }}
+          onClearEmergenEffects={() => {
+            engineRef.current?.clearEmergenEffects();
+            showNotice('Active Emergen storms, fire clusters, and acid pools cleared.');
           }}
           onNavigateToDisaster={(pos, label, eventId) => {
             setEmergencyWaypoint({ pos, label, eventId });

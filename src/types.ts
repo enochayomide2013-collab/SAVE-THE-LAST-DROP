@@ -53,7 +53,7 @@ export type AreaId =
   | 'greenfields'
   | 'highland_ridge';
 
-export type WeatherType = 'clear' | 'cloudy' | 'light_rain' | 'heavy_rain' | 'morning_mist';
+export type WeatherType = 'clear' | 'cloudy' | 'light_rain' | 'heavy_rain' | 'morning_mist' | 'acid_rain';
 
 export type TimePhase = 'Sunrise' | 'Morning' | 'Afternoon' | 'Sunset' | 'Night';
 
@@ -148,7 +148,7 @@ export interface EmergencyDisasterEvent {
   id: string;
   title: string;
   district: string;
-  type: 'robbery' | 'fire' | 'sluice' | 'turbine' | 'pipe' | 'wildlife' | 'rebuild' | 'medical';
+  type: 'robbery' | 'fire' | 'sluice' | 'turbine' | 'pipe' | 'wildlife' | 'rebuild' | 'medical' | 'tsunami' | 'acid_rain';
   pos: [number, number, number];
   description: string;
   resolved: boolean;
@@ -420,9 +420,12 @@ export interface RaceParticipantHud {
   shieldActive?: boolean;
 }
 
+export type RaceCameraView = 'first_person' | 'player' | 'side';
+
 export interface RaceHudState {
   active: boolean;
   phase: 'idle' | 'countdown' | 'racing' | 'finished';
+  cameraView: RaceCameraView;
   countdownValue: number;
   trackId: RaceTrackId;
   trackName: string;
@@ -484,6 +487,22 @@ export interface CatastrophicStrikeReport {
   totalStructuresInZone: number;
   evacuatedCount: number;
   respondersDispatched: string[];
+  timestamp: number;
+}
+
+export type EmergenDisasterType = 'tsunami' | 'fire' | 'acid_rain' | 'robbery';
+
+export interface EmergenDisasterReport {
+  id: string;
+  type: EmergenDisasterType;
+  district: AreaId;
+  districtLabel: string;
+  damagedStructuresCount: number;
+  totalStructuresInZone: number;
+  evacuatedCount: number;
+  spawnedRobbersCount?: number;
+  respondersDispatched: string[];
+  summary: string;
   timestamp: number;
 }
 
