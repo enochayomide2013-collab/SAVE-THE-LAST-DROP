@@ -28,6 +28,7 @@ export type GameState =
   | 'paused'
   | 'achievements'
   | 'credits'
+  | 'creator'
   | 'challenge_hub'
   | 'challenge_play'
   | 'cinematic_ending'

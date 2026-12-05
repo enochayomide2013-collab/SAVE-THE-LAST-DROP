@@ -70,6 +70,7 @@ import { CinematicOverlay } from './components/CinematicOverlay';
 import { RacingArenaModal } from './components/RacingArenaModal';
 import { SmartphoneModal } from './components/SmartphoneModal';
 import { CreditsModal } from './components/CreditsModal';
+import { CreatorModal } from './components/CreatorModal';
 import { EndingScreen } from './components/EndingScreen';
 import { ChallengeModeModal } from './components/ChallengeModeModal';
 import { DownloadGameModal, OfflineIndicator } from './components/DownloadGameModal';
@@ -83,6 +84,7 @@ import {
   Award,
   Droplet,
   Download,
+  User,
 } from 'lucide-react';
 
 const SAVE_VERSION = 3;
@@ -1883,6 +1885,10 @@ export default function App() {
             setGameState('achievements');
           }}
           onOpenCredits={() => setGameState('credits')}
+          onOpenCreator={() => {
+            setReturnStateAfterSubmenu('menu');
+            setGameState('creator');
+          }}
           onOpenDownload={() => setShowDownloadModal(true)}
           updateAvailable={pwa.needRefresh}
           isInstalled={pwa.isInstalled}
@@ -2400,6 +2406,18 @@ export default function App() {
             <button
               onClick={() => {
                 soundManager.playClick();
+                setReturnStateAfterSubmenu('paused');
+                setGameState('creator');
+              }}
+              className="w-full flex items-center justify-center space-x-2 bg-amber-950/70 hover:bg-amber-900/75 border border-amber-500/40 text-amber-100 font-semibold py-2.5 rounded-xl"
+            >
+              <User className="w-4 h-4 text-amber-300" />
+              <span>Creator: Ayomide Adebayo</span>
+            </button>
+
+            <button
+              onClick={() => {
+                soundManager.playClick();
                 setShowDownloadModal(true);
               }}
               className="w-full flex items-center justify-center space-x-2 bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-500/40 text-cyan-100 font-semibold py-2.5 rounded-xl"
@@ -2462,7 +2480,26 @@ export default function App() {
       )}
 
       {/* Credits Modal */}
-      {gameState === 'credits' && <CreditsModal onClose={() => setGameState('menu')} />}
+      {gameState === 'credits' && (
+        <CreditsModal
+          onOpenCreator={() => {
+            setReturnStateAfterSubmenu('menu');
+            setGameState('creator');
+          }}
+          onClose={() => setGameState('menu')}
+        />
+      )}
+
+      {/* Creator Page (Ayomide Adebayo) */}
+      {gameState === 'creator' && (
+        <CreatorModal
+          appVersion={pwa.appVersion}
+          updateAvailable={pwa.needRefresh}
+          onOpenDownload={() => setShowDownloadModal(true)}
+          onOpenCredits={() => setGameState('credits')}
+          onClose={() => setGameState(returnStateAfterSubmenu)}
+        />
+      )}
 
       {/* Ending Statistics Screen */}
       {gameState === 'ending' && (

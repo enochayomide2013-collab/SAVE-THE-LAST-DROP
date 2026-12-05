@@ -16,6 +16,7 @@ import {
   AlertTriangle,
   Download,
   RefreshCw,
+  User,
 } from 'lucide-react';
 import { soundManager } from '../audio/soundManager';
 
@@ -31,6 +32,7 @@ interface MainMenuProps {
   onOpenSettings: () => void;
   onOpenAchievements: () => void;
   onOpenCredits: () => void;
+  onOpenCreator: () => void;
   onOpenDownload: () => void;
   updateAvailable?: boolean;
   isInstalled?: boolean;
@@ -50,6 +52,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onOpenSettings,
   onOpenAchievements,
   onOpenCredits,
+  onOpenCreator,
   onOpenDownload,
   updateAvailable = false,
   isInstalled = false,
@@ -181,6 +184,17 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           >
             <Info className="w-4 h-4 text-cyan-400" />
             <span>Credits</span>
+          </button>
+
+          <button
+            onClick={() => {
+              soundManager.playClick();
+              onOpenCreator();
+            }}
+            className="flex items-center space-x-2 bg-amber-950/75 hover:bg-amber-900/80 text-amber-100 py-2.5 px-4 rounded-xl border border-amber-500/50 transition-colors text-xs sm:text-sm font-semibold"
+          >
+            <User className="w-4 h-4 text-amber-300" />
+            <span>Creator</span>
           </button>
 
           <button

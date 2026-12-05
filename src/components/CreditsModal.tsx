@@ -6,10 +6,11 @@ import { X, Droplet } from 'lucide-react';
 import { soundManager } from '../audio/soundManager';
 
 interface CreditsModalProps {
+  onOpenCreator?: () => void;
   onClose: () => void;
 }
 
-export const CreditsModal: React.FC<CreditsModalProps> = ({ onClose }) => {
+export const CreditsModal: React.FC<CreditsModalProps> = ({ onOpenCreator, onClose }) => {
   return (
     <div className="absolute inset-0 bg-slate-950/92 flex items-center justify-center z-50 p-4 select-none">
       <div className="bg-slate-900 border border-slate-700 w-full max-w-lg rounded-2xl p-6 shadow-2xl flex flex-col space-y-5 text-center">
@@ -35,22 +36,36 @@ export const CreditsModal: React.FC<CreditsModalProps> = ({ onClose }) => {
             <p className="text-xs text-slate-400">Aqualand Water Conservation &amp; Engineering Adventure</p>
           </div>
           <div className="border-t border-slate-800 pt-3 space-y-1.5 text-xs">
+            <p><strong className="text-amber-300">Creator &amp; Lead Developer:</strong> Ayomide Adebayo</p>
             <p><strong className="text-white">World &amp; Narrative:</strong> Aqualand Community Restoration Project</p>
             <p><strong className="text-white">3D Simulation &amp; Puzzles:</strong> Procedural Three.js WebGL Engine</p>
-            <p><strong className="text-white">Procedural Audio:</strong> Web Audio Synthesizer &amp; Foley</p>
+            <p><strong className="text-white">Procedural Audio:</strong> Web Audio Synthesizer, Voices &amp; Spatial Sound</p>
             <p><strong className="text-white">Central Message:</strong> Every drop matters. Every action makes a difference.</p>
           </div>
         </div>
 
-        <button
-          onClick={() => {
-            soundManager.playClick();
-            onClose();
-          }}
-          className="bg-teal-600 hover:bg-teal-500 text-white font-semibold px-6 py-2.5 rounded-xl"
-        >
-          Back to Menu
-        </button>
+        <div className="flex flex-col sm:flex-row gap-2.5 justify-center">
+          {onOpenCreator && (
+            <button
+              onClick={() => {
+                soundManager.playClick();
+                onOpenCreator();
+              }}
+              className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-5 py-2.5 rounded-xl text-sm"
+            >
+              About Creator Ayomide Adebayo
+            </button>
+          )}
+          <button
+            onClick={() => {
+              soundManager.playClick();
+              onClose();
+            }}
+            className="bg-teal-600 hover:bg-teal-500 text-white font-semibold px-6 py-2.5 rounded-xl text-sm"
+          >
+            Back to Menu
+          </button>
+        </div>
       </div>
     </div>
   );

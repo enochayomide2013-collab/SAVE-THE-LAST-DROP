@@ -38,3 +38,16 @@
 .turbo-blur-vignette {
   animation: turboBlurPulse 0.36s ease-in-out infinite;
 }
+
+.font-editorial-display {
+  font-family: 'Outfit', system-ui, sans-serif;
+}
+
+.font-editorial-serif {
+  font-family: 'Fraunces', Georgia, serif;
+}
+
+.font-editorial-body {
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
