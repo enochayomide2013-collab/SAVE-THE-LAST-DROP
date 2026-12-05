@@ -7,6 +7,7 @@ import {
   KeyBindings,
   GameSettings,
 } from '../types';
+import { BUILDING_INTERIORS, NPC_ENRICHMENT_MAP } from './worldCatalog';
 
 export const DEFAULT_KEY_BINDINGS: KeyBindings = {
   forward: 'KeyW',
@@ -25,6 +26,10 @@ export const DEFAULT_KEY_BINDINGS: KeyBindings = {
   inventory: 'Tab',
   map: 'KeyM',
   journal: 'KeyJ',
+  timeStop: 'KeyI',
+  reverseTime: 'KeyO',
+  stepUpBoost: 'KeyB',
+  phone: 'KeyP',
 };
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -380,6 +385,22 @@ export const INITIAL_MISSIONS: Mission[] = [
     isSideQuest: true,
   },
   {
+    id: 111,
+    chapter: 3,
+    title: 'Side Quest: Windmill Valley Aquifer',
+    description:
+      'Travel northwest to Windmill Valley, speak with Miller Zaynab, and calibrate the high-altitude wind turbine pumps.',
+    area: 'windmill_valley',
+    objectives: [
+      { id: 'sq11_1', text: 'Ask Miller Zaynab about Windmill Valley hills', completed: false },
+      { id: 'sq11_2', text: 'Speak with Miller Zaynab about the turbine brake', completed: false },
+      { id: 'sq11_3', text: 'Calibrate the Windmill Valley Power Turbine', completed: false },
+    ],
+    completed: false,
+    rewardPoints: 300,
+    isSideQuest: true,
+  },
+  {
     id: 112,
     chapter: 3,
     title: 'Side Quest: Armed Robbery & Bank Heist Defense',
@@ -394,9 +415,57 @@ export const INITIAL_MISSIONS: Mission[] = [
     rewardPoints: 350,
     isSideQuest: true,
   },
+  {
+    id: 113,
+    chapter: 2,
+    title: "Fisherman's Haven: The Disappearing Catch",
+    description:
+      "Visit Fisherman's Haven at the southern docks, speak with Captain Tunde, and clear the coastal brine filter blocking harbor fish migrations.",
+    area: 'fishermans_haven',
+    objectives: [
+      { id: 'sq13_1', text: "Travel south to Fisherman's Haven Harbour", completed: false },
+      { id: 'sq13_2', text: 'Speak with Captain Tunde at the Southern Pier', completed: false },
+      { id: 'sq13_3', text: 'Restore the Harbor Tidal Brine Separator', completed: false },
+    ],
+    completed: false,
+    rewardPoints: 290,
+    isSideQuest: true,
+  },
+  {
+    id: 114,
+    chapter: 2,
+    title: 'Greenfields: The Forgotten Harvest',
+    description:
+      'Head northeast to the Greenfields solar greenhouse belt, meet Agronomist Dr. Zainab, and restore the drip-canal solar manifold.',
+    area: 'greenfields',
+    objectives: [
+      { id: 'sq14_1', text: 'Reach the Greenfields Agricultural Belt', completed: false },
+      { id: 'sq14_2', text: 'Speak with Dr. Zainab at the Greenhouse Lab', completed: false },
+      { id: 'sq14_3', text: 'Balance the Greenfields Solar Drip Manifold', completed: false },
+    ],
+    completed: false,
+    rewardPoints: 300,
+    isSideQuest: true,
+  },
+  {
+    id: 115,
+    chapter: 3,
+    title: 'Highland Ridge: The Bell of Highland Ridge',
+    description:
+      'Climb the misty northeast ridge to Highland Ridge Overlook, speak with Elder Kofi, and restore the mountain spring reservoir beneath the ancient Brass Bell.',
+    area: 'highland_ridge',
+    objectives: [
+      { id: 'sq15_1', text: 'Climb to Highland Ridge Overlook', completed: false },
+      { id: 'sq15_2', text: 'Speak with Elder Kofi beside the Brass Bell', completed: false },
+      { id: 'sq15_3', text: 'Restore the Highland Spring Catchment Pump', completed: false },
+    ],
+    completed: false,
+    rewardPoints: 340,
+    isSideQuest: true,
+  },
 ];
 
-export const NPCS: NPCData[] = [
+const BASE_NPCS: NPCData[] = [
   {
     id: 'elder_adebayo',
     name: 'Elder Adebayo',
@@ -1205,9 +1274,143 @@ export const NPCS: NPCData[] = [
       },
     ],
   },
+  {
+    id: 'captain_tunde',
+    name: 'Captain Tunde',
+    title: 'Harbour Master',
+    area: 'fishermans_haven',
+    position: [-23, 0, 113],
+    shirtColor: 0x0f172a,
+    hatColor: 0xfef3c7,
+    skinColor: 0x4b2f1c,
+    dialogueSequence: [
+      'Welcome to the southern pier at Fisherman’s Haven, Tobi! Normally our harbor nets come up gleaming before noon.',
+      'This past fortnight, salty tidal silt plugged our harbor brine separator, chasing the silver mullet out to deep water—the Disappearing Catch everyone talks about.',
+      'Fix the Harbor Tidal Brine Separator down the pier and our whole coastal village can feed Aqualand again!',
+    ],
+    choices: [
+      {
+        id: 'tunde_filter',
+        label: 'Unclog the coastal brine separator & guard the harbor reef.',
+        reply: 'A captain’s salute to you, Tobi! Clear harbor currents mean full boats by sunrise.',
+        completeObjectiveId: 'sq13_2',
+        recordChoice: {
+          choiceId: 'harbor_reef',
+          title: "Fisherman's Haven Reef Care",
+          selectedOption: 'Protected Coastal Spawning Reef',
+          impactSummary: '+110 Restoration Score, +6% Supply, +8% Quality',
+          scoreDelta: 110,
+          supplyDelta: 6,
+          qualityDelta: 8,
+        },
+      },
+    ],
+    objectiveOnTalk: 'sq13_2',
+    storyUnlock: {
+      id: 'story_disappearing_catch',
+      title: 'The Disappearing Catch',
+      speaker: 'Captain Tunde',
+      category: 'village_story',
+      detail:
+        'Captain Tunde noticed schools of mullet vanishing only when upstream silt shifted tidal salinity—proving the harbour and upland streams share one living heartbeat.',
+    },
+  },
+  {
+    id: 'dr_zainab',
+    name: 'Dr. Zainab',
+    title: 'Lead Agronomist',
+    area: 'greenfields',
+    position: [53, 0, -47],
+    shirtColor: 0x15803d,
+    hatColor: 0xfef08a,
+    skinColor: 0x5c3a22,
+    dialogueSequence: [
+      'Ah, Tobi! Welcome to Greenfields Agricultural Belt—our solar greenhouses grow tomatoes, okra, and drought-resistant millet year-round.',
+      'Ever since power fluctuated on the Solar Drip Manifold, rows of heirloom seedlings have been waiting on the Forgotten Harvest aqueduct.',
+      'Balance our manifold valves and help me test whether we should expand solar misting or heirloom terraces!',
+    ],
+    choices: [
+      {
+        id: 'zainab_mist',
+        label: 'Activate ultra-efficient solar misting lines for maximum conservation.',
+        reply: 'Zero evaporation waste! Every drop lands right at the roots, Tobi!',
+        completeObjectiveId: 'sq14_2',
+        recordChoice: {
+          choiceId: 'greenfields_harvest',
+          title: 'The Forgotten Harvest Strategy',
+          selectedOption: 'Solar Micro-Misting Conservation',
+          impactSummary: '+115 Restoration Score, +8% Supply, +6% Quality',
+          scoreDelta: 115,
+          supplyDelta: 8,
+          qualityDelta: 6,
+        },
+      },
+    ],
+    objectiveOnTalk: 'sq14_2',
+    storyUnlock: {
+      id: 'story_forgotten_harvest',
+      title: 'The Forgotten Harvest',
+      speaker: 'Dr. Zainab',
+      category: 'village_story',
+      detail:
+        'Dr. Zainab uncovered Grandfather Kunle’s sealed clay jar of drought-hardy millet seeds beside Greenfields Canal, ready to bloom once clean drip water returns.',
+    },
+  },
+  {
+    id: 'elder_kofi',
+    name: 'Elder Kofi',
+    title: 'Highland Bell Keeper',
+    area: 'highland_ridge',
+    position: [65, 5, -73],
+    shirtColor: 0x4338ca,
+    hatColor: 0xfde047,
+    skinColor: 0x553620,
+    dialogueSequence: [
+      'Climb slowly and breathe the highland mist, Tobi! Up here on Highland Ridge stands the ancient Brass Bell that warned valleys of storms and celebrated clean harvests.',
+      'Our Highland Spring Catchment Pump froze last winter, silencing the water chimes that resonate inside the tower foundation.',
+      'Help restore the Highland Catchment Pump and hear the Bell of Highland Ridge ring across all thirteen districts!',
+    ],
+    objectiveOnTalk: 'sq15_2',
+    storyUnlock: {
+      id: 'story_bell_highland',
+      title: 'The Bell of Highland Ridge',
+      speaker: 'Elder Kofi',
+      category: 'village_story',
+      detail:
+        'Forged by Aqualand founders in 1979, the Brass Bell of Highland Ridge chimes clearest when clear mountain spring water fills its resonance basin below.',
+    },
+  },
 ];
 
+export const NPCS: NPCData[] = BASE_NPCS.map((npc) => {
+  const extra = NPC_ENRICHMENT_MAP[npc.id];
+  return extra
+    ? {
+        ...npc,
+        phoneNumber: extra.phoneNumber,
+        personality: extra.personality,
+        voiceProfile: extra.voiceProfile,
+        greetingLine: extra.greetingLine,
+        townGossip: extra.townGossip,
+        schedule: extra.schedule,
+        phoneCallScript: extra.phoneCallScript,
+      }
+    : npc;
+});
+
+const DOOR_INTERACTABLES: InteractiveObject[] = BUILDING_INTERIORS.map((b) => ({
+  id: `door_${b.id}`,
+  name: `Enter ${b.name}`,
+  type: 'door',
+  area: b.area,
+  position: b.doorPos,
+  status: 'working',
+  prompt: `Press E to enter ${b.name}`,
+  buildingInteriorId: b.id,
+}));
+
 export const INTERACTIVE_OBJECTS: InteractiveObject[] = [
+  ...DOOR_INTERACTABLES,
   {
     id: 'tap_village',
     name: 'Public Water Tap',
@@ -1472,6 +1675,64 @@ export const INTERACTIVE_OBJECTS: InteractiveObject[] = [
     prompt: 'Press E to calibrate Windmill Valley Power Turbine',
     puzzleType: 'pump_calibrate',
   },
+  {
+    id: 'harbor_brine_separator',
+    name: 'Harbor Tidal Brine Separator',
+    type: 'tank',
+    area: 'fishermans_haven',
+    position: [-29, 0, 118],
+    status: 'damaged',
+    prompt: 'Press E to restore Harbor Tidal Brine Separator',
+    puzzleType: 'water_filter',
+  },
+  {
+    id: 'note_harbor',
+    name: "Captain's Tide Ledger",
+    type: 'notebook',
+    area: 'fishermans_haven',
+    position: [-18, 0, 115],
+    status: 'working',
+    prompt: "Press E to read Captain's Tide Ledger",
+    noteContent: {
+      id: 'harbor_tide_ledger',
+      title: "Fisherman's Haven Tide Ledger",
+      text: 'HARBOR LOG: When upstream silt settles cleanly in the Delta fish weirs, tidal silver mullet return within 24 hours. Keep the brine separator flushed daily!',
+    },
+  },
+  {
+    id: 'greenfields_manifold',
+    name: 'Greenfields Solar Drip Manifold',
+    type: 'valve',
+    area: 'greenfields',
+    position: [59, 0, -52],
+    status: 'damaged',
+    prompt: 'Press E to balance Greenfields Solar Drip Manifold',
+    puzzleType: 'valve_config',
+  },
+  {
+    id: 'highland_catchment_pump',
+    name: 'Highland Spring Catchment Pump',
+    type: 'pump',
+    area: 'highland_ridge',
+    position: [70, 5, -78],
+    status: 'damaged',
+    prompt: 'Press E to restore Highland Spring Catchment Pump',
+    puzzleType: 'pump_calibrate',
+  },
+  {
+    id: 'highland_bell_plaque',
+    name: 'Highland Brass Bell Inscription',
+    type: 'lore_plaque',
+    area: 'highland_ridge',
+    position: [63, 5, -71],
+    status: 'working',
+    prompt: 'Press E to inspect the Highland Brass Bell',
+    noteContent: {
+      id: 'highland_bell_lore',
+      title: 'The Bell of Highland Ridge (1979)',
+      text: 'INSCRIPTION: "Sound this bronze bell across valley, orchard, and coast whenever Aqualand stands united. Beneath these stones flows our purest mountain spring."',
+    },
+  },
 ];
 
 export const INITIAL_ACHIEVEMENTS: Achievement[] = [
@@ -1562,7 +1823,7 @@ export const INITIAL_ACHIEVEMENTS: Achievement[] = [
   {
     id: 'supersonic_champion',
     title: 'Supersonic Champion',
-    description: 'Defeat Sonic, The Flash, or Reverse Flash in the Speed Dome race.',
+    description: 'Defeat Sonic, The Flash, or Reverse Flash in a physical 3D Speedster Race.',
     unlocked: false,
     icon: '⚡',
   },
@@ -1572,5 +1833,47 @@ export const INITIAL_ACHIEVEMENTS: Achievement[] = [
     description: 'Stop armed robberies and launch criminals out of town using Supersonic speed and combat.',
     unlocked: false,
     icon: '🛡️',
+  },
+  {
+    id: 'time_manipulator',
+    title: 'Master of Time',
+    description: 'Use both Time Stop (I) and Reverse Time (O) to bend moments in Aqualand.',
+    unlocked: false,
+    icon: '⏳',
+  },
+  {
+    id: 'gossip_collector',
+    title: 'Heart of Aqualand',
+    description: 'Greet at least 4 villagers to unlock Town Gossip stories.',
+    unlocked: false,
+    icon: '💬',
+  },
+  {
+    id: 'harbor_savior',
+    title: "Fisherman's Haven Savior",
+    description: "Restore Fisherman's Haven Harbor Brine Separator and bring back the Disappearing Catch.",
+    unlocked: false,
+    icon: '⚓',
+  },
+  {
+    id: 'greenfields_guardian',
+    title: 'Harvest Steward',
+    description: 'Restore the Greenfields Solar Drip Manifold for Dr. Zainab.',
+    unlocked: false,
+    icon: '🌱',
+  },
+  {
+    id: 'highland_chime',
+    title: 'Bell of Highland Ridge',
+    description: 'Restore the Highland Spring Catchment Pump beside Elder Kofi.',
+    unlocked: false,
+    icon: '🔔',
+  },
+  {
+    id: 'disaster_rebuilder',
+    title: 'Aqualand Rebuilder',
+    description: 'Complete emergency infrastructure rebuilding after a catastrophic Strike event.',
+    unlocked: false,
+    icon: '🏗️',
   },
 ];

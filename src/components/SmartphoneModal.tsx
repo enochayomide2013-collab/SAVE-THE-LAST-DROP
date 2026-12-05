@@ -1,8 +1,10 @@
 /**
- * Tobi's Smartphone Modal with 16 Interactive Apps, Live News Feed with Auto Push Notifications,
- * Emergency 911 One-Tap Disaster Navigation, and Nuclear Strike Controller.
+ * Tobi's Smartphone Modal with Lock Screen PIN, 16 Interactive Apps,
+ * Real Numeric Dial Pad + 18-NPC Voice Calls + Call History,
+ * Live News Feed, Emergency 911 One-Tap Dispatch, Real Camera Gallery,
+ * and Non-Lethal Catastrophic Strike & Rebuild Controller.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Phone as PhoneIcon,
   Camera,
@@ -24,34 +26,64 @@ import {
   Wifi,
   Battery,
   ArrowLeft,
-  Skull,
   Siren,
   Navigation,
   CheckCircle2,
   Bell,
   Zap,
-  ShieldAlert,
   Gauge,
+  Lock,
+  Delete,
+  PhoneOff,
+  Heart,
+  Play,
+  Volume2,
+  Hammer,
 } from 'lucide-react';
-import { EmergencyDisasterEvent, NewsArticle } from '../types';
+import {
+  AreaId,
+  CallHistoryRecord,
+  CatastrophicStrikeReport,
+  EmergencyDisasterEvent,
+  NewsArticle,
+  NPCData,
+  PhonePhoto,
+  PhoneSettings,
+  RaceBestRecord,
+  RaceTrackId,
+  WaterSimulationState,
+} from '../types';
 import { soundManager } from '../audio/soundManager';
+import { voiceManager } from '../audio/voiceManager';
 
 interface SmartphoneModalProps {
-  currentArea: string;
+  currentArea: AreaId;
   playerPos: [number, number, number];
-  waterQuality: number;
-  communitySupply: number;
+  timeOfDay: number;
+  waterSim: WaterSimulationState;
   weather: string;
   articles: NewsArticle[];
   activeEmergencyId: string | null;
   emergencyEvents: EmergencyDisasterEvent[];
-  onTriggerNuclearStrike: (target: string) => void;
+  npcs: NPCData[];
+  callHistory: CallHistoryRecord[];
+  phoneSettings: PhoneSettings;
+  photos: PhonePhoto[];
+  unlockedAreas: AreaId[];
+  raceRecords?: Partial<Record<RaceTrackId, RaceBestRecord>>;
+  damagedDistricts?: AreaId[];
+  onTriggerNuclearStrike: (target: string) => CatastrophicStrikeReport | void;
   onNavigateToDisaster: (pos: [number, number, number], label: string, eventId: string) => void;
   onClearEmergencyNavigation: () => void;
   speedLimitMph?: number;
   onSetSpeedLimit?: (limit: number) => void;
   onMarkArticleRead: (articleId: string) => void;
+  onRecordCall: (record: CallHistoryRecord, rewardPoints?: number) => void;
+  onTakePhoto: () => void;
+  onUpdatePhoneSettings: (next: PhoneSettings) => void;
   onOpenSpeedArena?: () => void;
+  onOpenMap?: () => void;
+  onNavigateToRebuild?: (area: AreaId) => void;
   onClose: () => void;
 }
 
@@ -61,63 +93,240 @@ interface AppItem {
   icon: React.ReactNode;
   color: string;
   badge?: number;
-  pulseBadge?: boolean;
+}
+
+interface ActiveCallState {
+  npc: NPCData | null;
+  phoneNumber: string;
+  contactName: string;
+  status: 'answered' | 'asleep' | 'busy' | 'unknown';
+  lineText: string;
+  replied?: boolean;
+}
+
+function getNpcAvailability(npc: NPCData, hour: number): {
+  status: 'Available' | 'Working' | 'Sleeping' | 'Patrol';
+  isAsleep: boolean;
+  isBusy: boolean;
+} {
+  const slots = npc.schedule;
+  if (!slots || slots.length === 0) {
+    return { status: 'Available', isAsleep: false, isBusy: false };
+  }
+  const h = ((hour % 24) + 24) % 24;
+  for (const s of slots) {
+    const inSlot =
+      s.startHour < s.endHour
+        ? h >= s.startHour && h < s.endHour
+        : h >= s.startHour || h < s.endHour;
+    if (inSlot) {
+      if (s.activity === 'sleep') return { status: 'Sleeping', isAsleep: true, isBusy: false };
+      if (s.activity === 'patrol') return { status: 'Patrol', isAsleep: false, isBusy: false };
+      if (s.activity === 'work') return { status: 'Working', isAsleep: false, isBusy: false };
+      return { status: 'Available', isAsleep: false, isBusy: false };
+    }
+  }
+  return { status: 'Available', isAsleep: false, isBusy: false };
 }
 
 export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
   currentArea,
   playerPos,
-  waterQuality,
-  communitySupply,
+  timeOfDay,
+  waterSim,
   weather,
   articles,
   activeEmergencyId,
   emergencyEvents,
+  npcs,
+  callHistory,
+  phoneSettings,
+  photos,
+  unlockedAreas,
+  raceRecords = {},
+  damagedDistricts = [],
   onTriggerNuclearStrike,
   onNavigateToDisaster,
   onClearEmergencyNavigation,
   speedLimitMph = 2000,
   onSetSpeedLimit,
   onMarkArticleRead,
+  onRecordCall,
+  onTakePhoto,
+  onUpdatePhoneSettings,
   onOpenSpeedArena,
+  onOpenMap,
+  onNavigateToRebuild,
   onClose,
 }) => {
+  const [isLocked, setIsLocked] = useState<boolean>(phoneSettings.pinEnabled);
+  const [pinEntry, setPinEntry] = useState<string>('');
+  const [pinError, setPinError] = useState<string>('');
   const [activeApp, setActiveApp] = useState<string | null>(null);
+  const [phoneToast, setPhoneToast] = useState<string | null>(null);
+
+  // Strike Control
   const [nuclearTarget, setNuclearTarget] = useState<string>('Village Centre Square');
-  const [strikeLaunched, setStrikeLaunched] = useState<boolean>(false);
+  const [lastStrikeReport, setLastStrikeReport] = useState<CatastrophicStrikeReport | null>(null);
   const [dismissedPushId, setDismissedPushId] = useState<string | null>(null);
 
-  // Phone Call & Calc local state
-  const [callContact, setCallContact] = useState<string | null>(null);
-  const [calcInput, setCalcInput] = useState<string>('75');
-  const [calcResult, setCalcResult] = useState<string>('Safe Operating Pressure (PSI)');
+  // Real Dial Pad & Directory Call State
+  const [phoneTab, setPhoneTab] = useState<'dial' | 'directory' | 'recents'>('directory');
+  const [dialDigits, setDialDigits] = useState<string>('');
+  const [dirFilter, setDirFilter] = useState<string>('');
+  const [activeCall, setActiveCall] = useState<ActiveCallState | null>(null);
 
-  // Identify latest urgent unread article for push notification banner
+  // Media / Utility local state
+  const [calcInput, setCalcInput] = useState<string>('76');
+  const [selectedTubeIdx, setSelectedTubeIdx] = useState<number>(0);
+  const [tokLikes, setTokLikes] = useState<Record<number, boolean>>({});
+  const [musicPlaying, setMusicPlaying] = useState<boolean>(true);
+  const [repliedMsgs, setRepliedMsgs] = useState<number[]>([]);
+  const [wikiTab, setWikiTab] = useState<'history' | 'manual' | 'records'>('history');
+
+  useEffect(() => {
+    return () => {
+      voiceManager.stop();
+    };
+  }, []);
+
+  const showPhoneToast = (msg: string) => {
+    setPhoneToast(msg);
+    window.setTimeout(() => setPhoneToast(null), 3200);
+  };
+
+  const formatPhoneClock = (h: number) => {
+    const hrs = Math.floor(((h % 24) + 24) % 24);
+    const mins = Math.floor((h - Math.floor(h)) * 60);
+    return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+  };
+
   const unreadUrgentArticle = articles.find(
     (a) => a.urgent && !a.read && a.id !== dismissedPushId,
   );
   const unreadCount = articles.filter((a) => !a.read).length;
   const activeEmergencyCount = emergencyEvents.filter((e) => !e.resolved).length;
 
-  // Compute distances for emergency events
-  const eventsWithDistance = emergencyEvents.map((e) => {
-    const dist = Math.round(
-      Math.hypot(playerPos[0] - e.pos[0], playerPos[2] - e.pos[2]),
-    );
-    return { ...e, dist };
-  });
-
-  // Nearest unresolved active disaster
+  const eventsWithDistance = emergencyEvents.map((e) => ({
+    ...e,
+    dist: Math.round(Math.hypot(playerPos[0] - e.pos[0], playerPos[2] - e.pos[2])),
+  }));
   const unresolvedEvents = eventsWithDistance.filter((e) => !e.resolved);
   const nearestEmergency =
     unresolvedEvents.length > 0
       ? unresolvedEvents.reduce((prev, curr) => (curr.dist < prev.dist ? curr : prev))
       : null;
 
+  const handlePinKey = (digit: string) => {
+    soundManager.playDtmfTone(digit);
+    const next = pinEntry + digit;
+    setPinEntry(next);
+    setPinError('');
+    if (next.length >= phoneSettings.pinCode.length) {
+      if (next === phoneSettings.pinCode) {
+        soundManager.playSuccess();
+        setIsLocked(false);
+        setPinEntry('');
+      } else {
+        setPinError(`Incorrect PIN (Default: ${phoneSettings.pinCode})`);
+        setPinEntry('');
+      }
+    }
+  };
+
+  const handlePlaceCall = (rawNum: string, targetNpc?: NPCData) => {
+    const clean = rawNum.replace(/[^0-9]/g, '');
+    const matchedNpc =
+      targetNpc ||
+      npcs.find((n) => (n.phoneNumber || '').replace(/[^0-9]/g, '') === clean);
+
+    if (!matchedNpc) {
+      soundManager.playClick();
+      const rec: CallHistoryRecord = {
+        id: `call_${Date.now()}`,
+        phoneNumber: rawNum || 'Unknown',
+        contactName: 'Unregistered Number',
+        status: 'unknown',
+        timestamp: Date.now(),
+        summary: 'Dialed number not registered in Aqualand Telecom directory.',
+      };
+      onRecordCall(rec);
+      setActiveCall({
+        npc: null,
+        phoneNumber: rawNum,
+        contactName: 'Aqualand Telecom Operator',
+        status: 'unknown',
+        lineText: `The number "${rawNum}" is not registered. Check the Directory tab (080-1001 to 080-1018).`,
+      });
+      return;
+    }
+
+    const avail = getNpcAvailability(matchedNpc, timeOfDay);
+    const script = matchedNpc.phoneCallScript;
+    const phoneNum = matchedNpc.phoneNumber || rawNum;
+
+    if (avail.isAsleep && script) {
+      soundManager.playPhoneRing(phoneSettings.ringtone);
+      const rec: CallHistoryRecord = {
+        id: `call_${Date.now()}`,
+        phoneNumber: phoneNum,
+        contactName: matchedNpc.name,
+        npcId: matchedNpc.id,
+        status: 'asleep',
+        timestamp: Date.now(),
+        summary: script.asleepLine,
+      };
+      onRecordCall(rec);
+      setActiveCall({
+        npc: matchedNpc,
+        phoneNumber: phoneNum,
+        contactName: matchedNpc.name,
+        status: 'asleep',
+        lineText: script.asleepLine,
+      });
+      return;
+    }
+
+    // Connected voiced call!
+    soundManager.playPhoneRing(phoneSettings.ringtone);
+    const line = script
+      ? `${script.greeting} ${script.topicPrompt}`
+      : `Hello Tobi! ${matchedNpc.greetingLine || 'Glad you called!'}`;
+
+    const rec: CallHistoryRecord = {
+      id: `call_${Date.now()}`,
+      phoneNumber: phoneNum,
+      contactName: matchedNpc.name,
+      npcId: matchedNpc.id,
+      status: 'answered',
+      timestamp: Date.now(),
+      summary: script?.greeting || 'Connected voice call',
+    };
+    onRecordCall(rec);
+
+    setActiveCall({
+      npc: matchedNpc,
+      phoneNumber: phoneNum,
+      contactName: matchedNpc.name,
+      status: 'answered',
+      lineText: line,
+    });
+
+    voiceManager.speak({
+      npcId: matchedNpc.id,
+      npcName: matchedNpc.name,
+      text: line,
+      profile: matchedNpc.voiceProfile,
+    });
+  };
+
   const handleLaunchStrike = () => {
     soundManager.playSuccess();
-    setStrikeLaunched(true);
-    onTriggerNuclearStrike(nuclearTarget);
+    const report = onTriggerNuclearStrike(nuclearTarget);
+    if (report) {
+      setLastStrikeReport(report);
+    }
+    showPhoneToast(`Catastrophic Strike deployed at ${nuclearTarget}! Citizens evacuated safely.`);
   };
 
   const handleSelectApp = (appId: string) => {
@@ -146,7 +355,6 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
       icon: <Siren className="w-5 h-5 text-white" />,
       color: 'bg-amber-600',
       badge: activeEmergencyCount > 0 ? activeEmergencyCount : undefined,
-      pulseBadge: true,
     },
     {
       id: 'phone',
@@ -158,7 +366,7 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
       id: 'nuclear',
       name: 'Strike Control',
       icon: <Radio className="w-5 h-5 text-white" />,
-      color: 'bg-red-700 animate-pulse',
+      color: 'bg-red-700',
     },
     {
       id: 'weather',
@@ -171,6 +379,7 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
       name: 'Camera',
       icon: <Camera className="w-5 h-5 text-white" />,
       color: 'bg-slate-700',
+      badge: photos.length > 0 ? photos.length : undefined,
     },
     {
       id: 'messages',
@@ -234,13 +443,68 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
     },
   ];
 
+  const calcPsi = Number(calcInput) || 75;
+  const calcFlow = Math.round((calcPsi / 78) * Math.max(40, waterSim.flowRestoredPerMin));
+  const calcHealth =
+    calcPsi >= 70 && calcPsi <= 82
+      ? 'Optimal Safe Operating Range (70–82 PSI)'
+      : calcPsi < 70
+      ? 'Under-Pressurized: Boost Distribution Pump'
+      : 'High Surge Risk: Open Relief Valve';
+
+  const TUBE_VIDEOS = [
+    {
+      title: 'Top 10 Engineer Hacks to Save the Last Drop',
+      channel: 'Aqualand Hydro Guild',
+      views: '1.2M views',
+      summary: 'Learn how Grandfather Kunle balanced multi-stage sand, charcoal, and UV purification tanks.',
+    },
+    {
+      title: 'Sonic Speed Dome 3,200 MPH Showdown',
+      channel: 'Speedster Network',
+      views: '840K views',
+      summary: 'Watch Tobi activate Step Up Overdrive (+300 MPH) past Sonic & Reverse Flash on the final straight!',
+    },
+    {
+      title: 'Savanna Wildlife Fireline Protection',
+      channel: 'Ranger Binta Dispatch',
+      views: '410K views',
+      summary: 'Protecting savanna lions and antelopes with synchronized emergency hydrant pressure.',
+    },
+  ];
+
+  const TOK_CLIPS = [
+    {
+      creator: '@TobiTurbo',
+      caption: 'Crossing the Timber Bridge at 2,500 MPH — water droplets freeze mid-air!',
+      likes: 18400,
+    },
+    {
+      creator: '@JamilDelta',
+      caption: 'Fishermen cheering after clearing the Delta sluice gates! Silver perch are back!',
+      likes: 9200,
+    },
+    {
+      creator: '@MasterEmeka',
+      caption: 'Forging red-hot brass O-rings while singing founding Aqualand songs.',
+      likes: 12750,
+    },
+  ];
+
+  const filteredNpcs = npcs.filter(
+    (n) =>
+      n.name.toLowerCase().includes(dirFilter.toLowerCase()) ||
+      (n.phoneNumber || '').includes(dirFilter) ||
+      n.area.toLowerCase().includes(dirFilter.toLowerCase()),
+  );
+
   return (
     <div className="absolute inset-0 bg-slate-950/85 flex items-center justify-center z-50 p-4 select-none">
       {/* Smartphone Outer Shell */}
-      <div className="bg-slate-900 border-4 border-slate-700 w-full max-w-sm rounded-[40px] shadow-2xl flex flex-col overflow-hidden h-[84vh] relative">
-        {/* Phone Top Notch & Status Bar */}
+      <div className="bg-slate-900 border-4 border-slate-700 w-full max-w-sm rounded-[40px] shadow-2xl flex flex-col overflow-hidden h-[86vh] relative">
+        {/* Top Notch & Status Bar */}
         <div className="bg-slate-950 px-6 py-2.5 flex justify-between items-center text-xs text-slate-300 border-b border-slate-800 shrink-0">
-          <span className="font-mono font-bold">12:42</span>
+          <span className="font-mono font-bold">{formatPhoneClock(timeOfDay)}</span>
           <div className="w-24 h-4 bg-black rounded-full absolute left-1/2 -translate-x-1/2 top-2" />
           <div className="flex items-center space-x-2">
             <Wifi className="w-3.5 h-3.5 text-slate-300" />
@@ -248,11 +512,18 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
           </div>
         </div>
 
+        {/* In-Phone Toast Notification */}
+        {phoneToast && (
+          <div className="bg-teal-950 border-b border-teal-400/60 px-4 py-2 text-[11px] font-semibold text-teal-100 text-center shrink-0">
+            {phoneToast}
+          </div>
+        )}
+
         {/* Incoming Push Notification Banner */}
-        {unreadUrgentArticle && activeApp !== 'news' && (
-          <div className="bg-rose-950/95 border-b border-rose-500/70 p-3 flex items-start space-x-2.5 shadow-xl animate-bounce shrink-0 z-20">
+        {!isLocked && unreadUrgentArticle && activeApp !== 'news' && phoneSettings.newsNotifications && (
+          <div className="bg-rose-950/95 border-b border-rose-500/70 p-3 flex items-start space-x-2.5 shadow-xl shrink-0 z-20">
             <div className="bg-rose-600 p-1.5 rounded-lg shrink-0 mt-0.5">
-              <Bell className="w-4 h-4 text-white animate-pulse" />
+              <Bell className="w-4 h-4 text-white" />
             </div>
             <div
               className="flex-1 cursor-pointer"
@@ -279,482 +550,978 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
           </div>
         )}
 
-        {/* Screen Content */}
-        <div className="flex-1 bg-gradient-to-b from-slate-900 via-slate-950 to-black p-4 overflow-y-auto relative flex flex-col">
-          {activeApp ? (
-            <div className="flex-1 flex flex-col min-h-0">
-              {/* App Header */}
-              <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-800 shrink-0">
-                <button
-                  onClick={() => {
-                    soundManager.playClick();
-                    setActiveApp(null);
-                  }}
-                  className="flex items-center space-x-1 text-xs font-bold text-teal-400 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                  <span>Home</span>
-                </button>
-                <span className="text-sm font-bold text-white capitalize">
-                  {activeApp === 'emergency' ? 'Emergency 911' : activeApp}
-                </span>
-                <div className="w-12" />
+        {/* Lock Screen View */}
+        {isLocked ? (
+          <div className="flex-1 bg-gradient-to-b from-slate-900 via-teal-950/40 to-black p-6 flex flex-col items-center justify-between">
+            <div className="text-center mt-4">
+              <Lock className="w-7 h-7 text-teal-400 mx-auto mb-2" />
+              <div className="text-4xl font-black font-mono text-white">
+                {formatPhoneClock(timeOfDay)}
               </div>
+              <p className="text-xs text-slate-400 mt-1">
+                Enter PIN to unlock Tobi&apos;s Phone (PIN: {phoneSettings.pinCode})
+              </p>
+            </div>
 
-              {/* Emergency 911 App View */}
-              {activeApp === 'emergency' && (
-                <div className="space-y-3 flex-1 overflow-y-auto pr-1">
-                  <div className="bg-amber-950/80 border border-amber-500/60 p-3 rounded-xl flex items-center space-x-2">
-                    <Siren className="w-6 h-6 text-amber-400 animate-pulse shrink-0" />
-                    <div>
-                      <h4 className="text-xs font-bold text-amber-200">Aqualand Emergency Dispatch</h4>
-                      <p className="text-[10px] text-amber-300">
-                        One-tap GPS waypoint lock to active fires, heists &amp; disaster sites.
-                      </p>
+            <div className="w-full max-w-[230px] space-y-4">
+              <div className="flex justify-center space-x-3">
+                {[0, 1, 2, 3].map((idx) => (
+                  <div
+                    key={idx}
+                    className={`w-3.5 h-3.5 rounded-full border ${
+                      idx < pinEntry.length
+                        ? 'bg-teal-400 border-teal-300'
+                        : 'border-slate-600 bg-slate-800'
+                    }`}
+                  />
+                ))}
+              </div>
+              {pinError && <p className="text-[11px] text-rose-400 text-center">{pinError}</p>}
+
+              <div className="grid grid-cols-3 gap-2.5">
+                {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
+                  <button
+                    key={d}
+                    onClick={() => handlePinKey(d)}
+                    className="h-11 rounded-full bg-slate-800 hover:bg-slate-700 text-white font-bold text-base"
+                  >
+                    {d}
+                  </button>
+                ))}
+                <button
+                  onClick={() => setIsLocked(false)}
+                  className="h-11 rounded-full bg-slate-900 border border-slate-700 text-[10px] text-teal-300 font-semibold"
+                >
+                  Bypass
+                </button>
+                <button
+                  onClick={() => handlePinKey('0')}
+                  className="h-11 rounded-full bg-slate-800 hover:bg-slate-700 text-white font-bold text-base"
+                >
+                  0
+                </button>
+                <button
+                  onClick={() => setPinEntry((p) => p.slice(0, -1))}
+                  className="h-11 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center"
+                >
+                  <Delete className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="text-[10px] text-slate-500">Aqualand OS &bull; Security Lock Active</div>
+          </div>
+        ) : (
+          /* Unlocked Home / Active App */
+          <div className="flex-1 bg-gradient-to-b from-slate-900 via-slate-950 to-black p-4 overflow-y-auto relative flex flex-col">
+            {activeApp ? (
+              <div className="flex-1 flex flex-col min-h-0">
+                {/* App Header */}
+                <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-800 shrink-0">
+                  <button
+                    onClick={() => {
+                      soundManager.playClick();
+                      voiceManager.stop();
+                      setActiveCall(null);
+                      setActiveApp(null);
+                    }}
+                    className="flex items-center space-x-1 text-xs font-bold text-teal-400 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    <span>Home</span>
+                  </button>
+                  <span className="text-sm font-bold text-white capitalize">
+                    {APPS.find((a) => a.id === activeApp)?.name || activeApp}
+                  </span>
+                  <div className="w-12" />
+                </div>
+
+                {/* 1. Emergency 911 App */}
+                {activeApp === 'emergency' && (
+                  <div className="space-y-3 flex-1 overflow-y-auto pr-1">
+                    <div className="bg-amber-950/80 border border-amber-500/60 p-3 rounded-xl flex items-center space-x-2">
+                      <Siren className="w-6 h-6 text-amber-400 shrink-0" />
+                      <div>
+                        <h4 className="text-xs font-bold text-amber-200">Aqualand Emergency Dispatch</h4>
+                        <p className="text-[10px] text-amber-300">
+                          One-tap GPS waypoint lock to fires, heists, wildlife &amp; rebuild zones.
+                        </p>
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Active Locked Waypoint Status */}
-                  {activeEmergencyId && (
-                    <div className="p-3 bg-teal-950/80 border border-teal-500/60 rounded-xl flex items-center justify-between">
-                      <div className="flex items-center space-x-2">
-                        <Navigation className="w-4 h-4 text-teal-300 animate-spin" />
-                        <div>
-                          <span className="text-[10px] text-teal-300 font-bold uppercase">Route Locked</span>
-                          <p className="text-xs font-bold text-white">Follow 3D Light Trail</p>
+                    {activeEmergencyId && (
+                      <div className="p-3 bg-teal-950/80 border border-teal-500/60 rounded-xl flex items-center justify-between">
+                        <div className="flex items-center space-x-2">
+                          <Navigation className="w-4 h-4 text-teal-300" />
+                          <div>
+                            <span className="text-[10px] text-teal-300 font-bold uppercase">Route Locked</span>
+                            <p className="text-xs font-bold text-white">Follow 3D Light Trail</p>
+                          </div>
                         </div>
+                        <button
+                          onClick={() => {
+                            soundManager.playClick();
+                            onClearEmergencyNavigation();
+                          }}
+                          className="text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold px-2.5 py-1 rounded-lg"
+                        >
+                          Clear Route
+                        </button>
                       </div>
-                      <button
-                        onClick={() => {
-                          soundManager.playClick();
-                          onClearEmergencyNavigation();
-                        }}
-                        className="text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold px-2.5 py-1 rounded-lg"
-                      >
-                        Clear Route
-                      </button>
-                    </div>
-                  )}
+                    )}
 
-                  {/* Nearest Active Disaster Fast Dispatch */}
-                  {nearestEmergency ? (
-                    <div className="p-3.5 bg-gradient-to-r from-red-950/90 to-amber-950/90 border-2 border-red-500/80 rounded-xl shadow-lg space-y-2">
-                      <div className="flex items-center justify-between text-[10px]">
-                        <span className="bg-red-600 text-white font-black px-2 py-0.5 rounded-full flex items-center space-x-1 animate-pulse">
-                          <Flame className="w-3 h-3 fill-current" />
-                          <span>NEAREST ACTIVE DISASTER</span>
-                        </span>
-                        <span className="text-amber-300 font-bold">{nearestEmergency.dist}m away</span>
-                      </div>
-                      <h4 className="text-xs font-bold text-white">{nearestEmergency.title}</h4>
-                      <p className="text-[11px] text-slate-300 leading-snug">
-                        {nearestEmergency.description} &bull; <span className="text-amber-300">{nearestEmergency.district}</span>
-                      </p>
-                      <button
-                        onClick={() => {
-                          soundManager.playScanPulse();
-                          onNavigateToDisaster(
-                            nearestEmergency.pos,
-                            nearestEmergency.title,
-                            nearestEmergency.id,
-                          );
-                        }}
-                        className="w-full bg-red-600 hover:bg-red-500 text-white font-black py-2.5 rounded-xl shadow-md transition-colors flex items-center justify-center space-x-2 text-xs uppercase tracking-wider"
-                      >
-                        <Navigation className="w-4 h-4 fill-current" />
-                        <span>ONE-TAP DISPATCH &amp; NAVIGATE</span>
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="p-3 bg-emerald-950/60 border border-emerald-500/50 rounded-xl text-center text-xs text-emerald-200 flex items-center justify-center space-x-2">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                      <span>All major disaster events currently secured &amp; safe!</span>
-                    </div>
-                  )}
-
-                  {/* Full Disaster Events Registry */}
-                  <div className="space-y-2 pt-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                      Disaster &amp; Crisis Registry ({emergencyEvents.length})
-                    </span>
-                    {eventsWithDistance.map((event) => (
-                      <div
-                        key={event.id}
-                        className={`p-3 rounded-xl border transition-all ${
-                          activeEmergencyId === event.id
-                            ? 'bg-teal-950/60 border-teal-400 shadow-md'
-                            : event.resolved
-                            ? 'bg-slate-900/60 border-slate-800 opacity-70'
-                            : 'bg-slate-800/80 border-slate-700'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between text-[10px] mb-1">
-                          <span
-                            className={`font-bold px-1.5 py-0.5 rounded ${
-                              event.resolved
-                                ? 'bg-emerald-950 text-emerald-300'
-                                : 'bg-red-950 text-red-300'
-                            }`}
-                          >
-                            {event.resolved ? 'RESOLVED' : 'ACTIVE EMERGENCY'}
+                    {nearestEmergency ? (
+                      <div className="p-3.5 bg-gradient-to-r from-red-950/90 to-amber-950/90 border-2 border-red-500/80 rounded-xl shadow-lg space-y-2">
+                        <div className="flex items-center justify-between text-[10px]">
+                          <span className="bg-red-600 text-white font-black px-2 py-0.5 rounded-full flex items-center space-x-1">
+                            <Flame className="w-3 h-3 fill-current" />
+                            <span>NEAREST ACTIVE DISASTER</span>
                           </span>
-                          <span className="text-slate-400">{event.dist}m away</span>
+                          <span className="text-amber-300 font-bold">{nearestEmergency.dist}m away</span>
                         </div>
-                        <h5 className="text-xs font-bold text-white mb-0.5">{event.title}</h5>
-                        <p className="text-[10px] text-slate-300 mb-2 leading-relaxed">
-                          {event.description} &bull; <span className="text-teal-300">{event.district}</span>
+                        <h4 className="text-xs font-bold text-white">{nearestEmergency.title}</h4>
+                        <p className="text-[11px] text-slate-300 leading-snug">
+                          {nearestEmergency.description} &bull;{' '}
+                          <span className="text-amber-300">{nearestEmergency.district}</span>
                         </p>
                         <button
-                          disabled={event.resolved}
                           onClick={() => {
                             soundManager.playScanPulse();
-                            onNavigateToDisaster(event.pos, event.title, event.id);
+                            onNavigateToDisaster(
+                              nearestEmergency.pos,
+                              nearestEmergency.title,
+                              nearestEmergency.id,
+                            );
                           }}
-                          className={`w-full text-xs font-bold py-1.5 rounded-lg flex items-center justify-center space-x-1.5 transition-colors ${
-                            event.resolved
-                              ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                              : activeEmergencyId === event.id
-                              ? 'bg-teal-600 text-white'
-                              : 'bg-amber-600 hover:bg-amber-500 text-white'
+                          className="w-full bg-red-600 hover:bg-red-500 text-white font-black py-2.5 rounded-xl shadow-md transition-colors flex items-center justify-center space-x-2 text-xs uppercase tracking-wider"
+                        >
+                          <Navigation className="w-4 h-4 fill-current" />
+                          <span>ONE-TAP DISPATCH &amp; NAVIGATE</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="p-3 bg-emerald-950/60 border border-emerald-500/50 rounded-xl text-center text-xs text-emerald-200 flex items-center justify-center space-x-2">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                        <span>All major disaster events currently secured &amp; safe!</span>
+                      </div>
+                    )}
+
+                    <div className="space-y-2 pt-1">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                        Crisis Registry ({emergencyEvents.length})
+                      </span>
+                      {eventsWithDistance.map((event) => (
+                        <div
+                          key={event.id}
+                          className={`p-3 rounded-xl border ${
+                            activeEmergencyId === event.id
+                              ? 'bg-teal-950/60 border-teal-400'
+                              : event.resolved
+                              ? 'bg-slate-900/60 border-slate-800 opacity-70'
+                              : 'bg-slate-800/80 border-slate-700'
                           }`}
                         >
-                          <Navigation className="w-3.5 h-3.5" />
-                          <span>
-                            {activeEmergencyId === event.id
-                              ? 'Route Locked (Tracking)'
-                              : event.resolved
-                              ? 'Threat Neutralized'
-                              : 'Lock Waypoint & Navigate'}
+                          <div className="flex items-center justify-between text-[10px] mb-1">
+                            <span
+                              className={`font-bold px-1.5 py-0.5 rounded ${
+                                event.resolved
+                                  ? 'bg-emerald-950 text-emerald-300'
+                                  : 'bg-red-950 text-red-300'
+                              }`}
+                            >
+                              {event.resolved ? 'RESOLVED' : 'ACTIVE'}
+                            </span>
+                            <span className="text-slate-400">{event.dist}m away</span>
+                          </div>
+                          <h5 className="text-xs font-bold text-white mb-0.5">{event.title}</h5>
+                          <p className="text-[10px] text-slate-300 mb-2 leading-relaxed">
+                            {event.description} &bull; <span className="text-teal-300">{event.district}</span>
+                          </p>
+                          <button
+                            disabled={event.resolved}
+                            onClick={() => {
+                              soundManager.playScanPulse();
+                              onNavigateToDisaster(event.pos, event.title, event.id);
+                            }}
+                            className={`w-full text-xs font-bold py-1.5 rounded-lg flex items-center justify-center space-x-1.5 ${
+                              event.resolved
+                                ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                                : activeEmergencyId === event.id
+                                ? 'bg-teal-600 text-white'
+                                : 'bg-amber-600 hover:bg-amber-500 text-white'
+                            }`}
+                          >
+                            <Navigation className="w-3.5 h-3.5" />
+                            <span>
+                              {activeEmergencyId === event.id
+                                ? 'Route Locked'
+                                : event.resolved
+                                ? 'Resolved'
+                                : 'Lock Waypoint'}
+                            </span>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* 2. Aqualand News App */}
+                {activeApp === 'news' && (
+                  <div className="space-y-3 flex-1 overflow-y-auto pr-1">
+                    <div className="flex items-center justify-between mb-1">
+                      <div className="flex items-center space-x-1.5 text-rose-400 text-xs font-bold uppercase tracking-wider">
+                        <Radio className="w-4 h-4" />
+                        <span>Aqualand Live News</span>
+                      </div>
+                      <span className="text-[10px] text-slate-400">{articles.length} Reports</span>
+                    </div>
+                    {articles.map((art) => (
+                      <div
+                        key={art.id}
+                        onClick={() => onMarkArticleRead(art.id)}
+                        className={`p-3 rounded-xl border ${
+                          art.urgent
+                            ? 'bg-rose-950/70 border-rose-500/60 text-rose-100'
+                            : !art.read
+                            ? 'bg-slate-800/90 border-teal-500/50 text-slate-100'
+                            : 'bg-slate-800/60 border-slate-700/60 text-slate-300'
+                        }`}
+                      >
+                        <div className="flex justify-between items-center text-[10px] text-slate-400 mb-1">
+                          <span
+                            className={`font-bold px-1.5 py-0.5 rounded ${
+                              art.urgent ? 'bg-rose-900 text-rose-200' : 'bg-slate-700 text-amber-300'
+                            }`}
+                          >
+                            {art.category}
                           </span>
+                          <span>{art.time}</span>
+                        </div>
+                        <h4 className="text-xs font-bold text-white mb-1">{art.title}</h4>
+                        <p className="text-[11px] leading-relaxed text-slate-300">{art.content}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* 3. Phone Calls App (Dial Pad + 18-NPC Directory + Call History + Voiced Replies) */}
+                {activeApp === 'phone' && (
+                  <div className="flex-1 flex flex-col min-h-0 space-y-2.5">
+                    {activeCall ? (
+                      <div className="flex-1 bg-slate-900/90 border border-emerald-500/50 rounded-2xl p-4 flex flex-col justify-between">
+                        <div className="text-center space-y-1.5">
+                          <span className="text-[10px] uppercase tracking-wider font-bold text-emerald-400">
+                            {activeCall.status === 'answered'
+                              ? 'Connected Audio Call'
+                              : activeCall.status === 'asleep'
+                              ? 'Voicemail • Resting'
+                              : 'Network Notice'}
+                          </span>
+                          <h3 className="text-base font-bold text-white">{activeCall.contactName}</h3>
+                          <p className="text-xs font-mono text-cyan-300">{activeCall.phoneNumber}</p>
+                        </div>
+
+                        <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-xs text-slate-200 leading-relaxed my-3">
+                          &ldquo;{activeCall.lineText}&rdquo;
+                        </div>
+
+                        {activeCall.status === 'answered' &&
+                          activeCall.npc?.phoneCallScript &&
+                          !activeCall.replied && (
+                            <div className="space-y-1.5 mb-3">
+                              <span className="text-[10px] text-slate-400 font-semibold uppercase">
+                                Quick Reply:
+                              </span>
+                              {activeCall.npc.phoneCallScript.replies.map((rep, idx) => (
+                                <button
+                                  key={idx}
+                                  onClick={() => {
+                                    soundManager.playClick();
+                                    const npcRef = activeCall.npc!;
+                                    setActiveCall({
+                                      ...activeCall,
+                                      lineText: rep.response,
+                                      replied: true,
+                                    });
+                                    voiceManager.speak({
+                                      npcId: npcRef.id,
+                                      npcName: npcRef.name,
+                                      text: rep.response,
+                                      profile: npcRef.voiceProfile,
+                                    });
+                                    if (rep.rewardPoints) {
+                                      onRecordCall(
+                                        {
+                                          id: `call_rep_${Date.now()}`,
+                                          phoneNumber: activeCall.phoneNumber,
+                                          contactName: npcRef.name,
+                                          npcId: npcRef.id,
+                                          status: 'answered',
+                                          timestamp: Date.now(),
+                                          summary: rep.label,
+                                        },
+                                        rep.rewardPoints,
+                                      );
+                                      showPhoneToast(`+${rep.rewardPoints} RP • Coordinated with ${npcRef.name}`);
+                                    }
+                                  }}
+                                  className="w-full text-left bg-slate-800 hover:bg-teal-900/60 border border-slate-700 hover:border-teal-400 text-teal-100 text-[11px] px-3 py-2 rounded-xl"
+                                >
+                                  &rsaquo; {rep.label}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
+                        <button
+                          onClick={() => {
+                            voiceManager.stop();
+                            setActiveCall(null);
+                          }}
+                          className="w-full bg-rose-600 hover:bg-rose-500 text-white font-bold py-2.5 rounded-xl flex items-center justify-center space-x-2 text-xs"
+                        >
+                          <PhoneOff className="w-4 h-4" />
+                          <span>End Call</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        {/* Sub-tabs */}
+                        <div className="grid grid-cols-3 gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800 shrink-0">
+                          {(['directory', 'dial', 'recents'] as const).map((t) => (
+                            <button
+                              key={t}
+                              onClick={() => {
+                                soundManager.playClick();
+                                setPhoneTab(t);
+                              }}
+                              className={`py-1.5 rounded-lg text-[11px] font-bold capitalize ${
+                                phoneTab === t
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              {t === 'recents' ? `Recents (${callHistory.length})` : t}
+                            </button>
+                          ))}
+                        </div>
+
+                        {phoneTab === 'directory' && (
+                          <div className="flex-1 flex flex-col min-h-0 space-y-2">
+                            <input
+                              type="text"
+                              value={dirFilter}
+                              onChange={(e) => setDirFilter(e.target.value)}
+                              placeholder="Search name or 080-10xx..."
+                              className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                            />
+                            <div className="flex-1 overflow-y-auto space-y-1.5 pr-1">
+                              {filteredNpcs.map((npc) => {
+                                const avail = getNpcAvailability(npc, timeOfDay);
+                                return (
+                                  <button
+                                    key={npc.id}
+                                    onClick={() => handlePlaceCall(npc.phoneNumber || '', npc)}
+                                    className="w-full bg-slate-800/80 hover:bg-slate-700 p-2.5 rounded-xl border border-slate-700 text-left flex items-center justify-between gap-2"
+                                  >
+                                    <div className="min-w-0">
+                                      <div className="flex items-center space-x-1.5">
+                                        <span className="text-xs font-bold text-white truncate">{npc.name}</span>
+                                        <span
+                                          className={`text-[9px] px-1.5 py-0.5 rounded font-semibold ${
+                                            avail.isAsleep
+                                              ? 'bg-indigo-950 text-indigo-300'
+                                              : 'bg-emerald-950 text-emerald-300'
+                                          }`}
+                                        >
+                                          {avail.status}
+                                        </span>
+                                      </div>
+                                      <span className="text-[10px] font-mono text-cyan-300">
+                                        {npc.phoneNumber} &bull; {npc.title}
+                                      </span>
+                                    </div>
+                                    <PhoneIcon className="w-4 h-4 text-emerald-400 shrink-0" />
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+
+                        {phoneTab === 'dial' && (
+                          <div className="flex-1 flex flex-col justify-between">
+                            <div className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-center">
+                              <div className="text-lg font-mono font-bold text-white tracking-wider min-h-[1.75rem]">
+                                {dialDigits || '080-1001'}
+                              </div>
+                              <div className="text-[10px] text-slate-400">
+                                Dial Aqualand numbers 080-1001 through 080-1018
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-2 my-2">
+                              {['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'].map(
+                                (keyChar) => (
+                                  <button
+                                    key={keyChar}
+                                    onClick={() => {
+                                      soundManager.playDtmfTone(keyChar);
+                                      setDialDigits((d) => (d.length < 12 ? d + keyChar : d));
+                                    }}
+                                    className="h-11 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm border border-slate-700"
+                                  >
+                                    {keyChar}
+                                  </button>
+                                ),
+                              )}
+                            </div>
+
+                            <div className="flex gap-2">
+                              <button
+                                onClick={() => setDialDigits((d) => d.slice(0, -1))}
+                                className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300"
+                                title="Backspace"
+                              >
+                                <Delete className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => handlePlaceCall(dialDigits || '080-1001')}
+                                className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl flex items-center justify-center space-x-2 text-xs"
+                              >
+                                <PhoneIcon className="w-4 h-4" />
+                                <span>Call Number</span>
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {phoneTab === 'recents' && (
+                          <div className="flex-1 overflow-y-auto space-y-1.5 pr-1">
+                            {callHistory.length === 0 ? (
+                              <p className="text-xs text-slate-400 text-center py-8">
+                                No calls logged yet. Dial an Aqualand number or select a contact!
+                              </p>
+                            ) : (
+                              callHistory.map((c) => (
+                                <div
+                                  key={c.id}
+                                  className="bg-slate-800/70 border border-slate-700 p-2.5 rounded-xl flex items-center justify-between gap-2"
+                                >
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-bold text-white truncate">{c.contactName}</div>
+                                    <div className="text-[10px] font-mono text-cyan-300">{c.phoneNumber}</div>
+                                    <div className="text-[10px] text-slate-400 truncate">{c.summary}</div>
+                                  </div>
+                                  <span
+                                    className={`text-[9px] px-1.5 py-0.5 rounded font-bold uppercase shrink-0 ${
+                                      c.status === 'answered'
+                                        ? 'bg-emerald-950 text-emerald-300'
+                                        : c.status === 'asleep'
+                                        ? 'bg-indigo-950 text-indigo-300'
+                                        : 'bg-rose-950 text-rose-300'
+                                    }`}
+                                  >
+                                    {c.status}
+                                  </span>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {/* 4. Catastrophic Strike Control (Non-Lethal Destruction & Recovery) */}
+                {activeApp === 'nuclear' && (
+                  <div className="space-y-3 flex-1 overflow-y-auto pr-1">
+                    <div className="bg-red-950/80 border border-red-500/60 p-3 rounded-xl flex items-center space-x-2">
+                      <AlertTriangle className="w-6 h-6 text-red-400 shrink-0" />
+                      <div>
+                        <h4 className="text-xs font-bold text-red-200">Catastrophic Strike Control</h4>
+                        <p className="text-[10px] text-red-300">
+                          Physical structural blast test with automated civil evacuation &amp; rebuild sites.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-400 block mb-1">
+                        Select Target District
+                      </label>
+                      <select
+                        value={nuclearTarget}
+                        onChange={(e) => setNuclearTarget(e.target.value)}
+                        className="w-full bg-slate-800 border border-slate-700 text-xs text-white p-2.5 rounded-xl"
+                      >
+                        <option value="Village Centre Square">Village Centre Square</option>
+                        <option value="Oja Market Quarter">Oja Market Quarter</option>
+                        <option value="Savanna Wildlife Outpost">Savanna Wildlife Outpost</option>
+                        <option value="River Delta Wetlands">River Delta Wetlands</option>
+                        <option value="Windmill Valley Power Station">Windmill Valley Power Station</option>
+                        <option value="Hilltop Reservoir">Hilltop Reservoir</option>
+                        <option value="Fisherman's Haven Coast">Fisherman&apos;s Haven Coast</option>
+                        <option value="Greenfields Belt">Greenfields Belt</option>
+                        <option value="Highland Ridge">Highland Ridge</option>
+                      </select>
+                    </div>
+
+                    <div className="p-3 bg-black/60 border border-red-900 rounded-xl text-[11px] text-slate-300 space-y-1">
+                      <p className="font-bold text-red-400 flex items-center space-x-1">
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                        <span>Structural Impact &amp; Civil Evacuation</span>
+                      </p>
+                      <p>
+                        Triggers a massive shockwave crater and damages ~55% of buildings in {nuclearTarget}, safely evacuates residents to shelter, dispatches Emergency responders, and spawns Rebuild Sites.
+                      </p>
+                    </div>
+
+                    <button
+                      onClick={handleLaunchStrike}
+                      className="w-full bg-red-600 hover:bg-red-500 text-white font-black py-3 rounded-xl shadow-lg transition-colors flex items-center justify-center space-x-2 text-xs uppercase tracking-wider"
+                    >
+                      <Flame className="w-4 h-4 fill-current" />
+                      <span>DEPLOY CATASTROPHIC STRIKE</span>
+                    </button>
+
+                    {lastStrikeReport && (
+                      <div className="p-3 bg-amber-950/80 border border-amber-500/60 rounded-xl space-y-2 text-xs text-amber-100">
+                        <div className="font-bold text-amber-300">
+                          Impact Report: {lastStrikeReport.districtLabel}
+                        </div>
+                        <div className="text-[11px] space-y-0.5 text-slate-200">
+                          <div>
+                            Damaged Structures: {lastStrikeReport.damagedStructuresCount} /{' '}
+                            {lastStrikeReport.totalStructuresInZone}
+                          </div>
+                          <div>Citizens Evacuated Safely: {lastStrikeReport.evacuatedCount}</div>
+                          <div>Responders Dispatched: {lastStrikeReport.respondersDispatched.length} units</div>
+                        </div>
+                        {onNavigateToRebuild && (
+                          <button
+                            onClick={() => onNavigateToRebuild(lastStrikeReport.district)}
+                            className="w-full bg-teal-600 hover:bg-teal-500 text-white font-bold py-1.5 rounded-lg flex items-center justify-center space-x-1.5 text-xs"
+                          >
+                            <Hammer className="w-3.5 h-3.5" />
+                            <span>Navigate to Rebuild Site</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* 5. Weather App */}
+                {activeApp === 'weather' && (
+                  <div className="space-y-3 flex-1 overflow-y-auto py-2">
+                    <div className="bg-sky-950/50 border border-sky-500/40 rounded-2xl p-4 text-center">
+                      <CloudSun className="w-12 h-12 text-sky-400 mx-auto mb-1" />
+                      <h3 className="text-lg font-bold text-white uppercase">{weather.replace('_', ' ')}</h3>
+                      <p className="text-3xl font-black text-white">
+                        {weather.includes('rain') ? '24°C' : '29°C'}
+                      </p>
+                      <p className="text-[11px] text-slate-300 mt-1">
+                        Aqualand Met Station &bull; Reservoir Stored: {waterSim.reservoirStoredLiters} L
+                      </p>
+                    </div>
+                    <div className="space-y-1.5 text-xs">
+                      <div className="text-[10px] font-bold uppercase text-slate-400">Forecast</div>
+                      {[
+                        { time: '+3 Hours', cond: 'Highland Breeze', temp: '27°C' },
+                        { time: '+6 Hours', cond: 'River Mist Gathering', temp: '24°C' },
+                        { time: 'Tonight', cond: 'Cool Rainfall Cistern Recharge', temp: '21°C' },
+                      ].map((f, i) => (
+                        <div
+                          key={i}
+                          className="flex justify-between items-center bg-slate-800/70 border border-slate-700 px-3 py-2 rounded-xl"
+                        >
+                          <span className="font-semibold text-teal-300">{f.time}</span>
+                          <span className="text-slate-300">{f.cond}</span>
+                          <span className="font-mono text-white font-bold">{f.temp}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* 6. Camera & Photo Gallery */}
+                {activeApp === 'camera' && (
+                  <div className="space-y-3 flex-1 flex flex-col min-h-0">
+                    <div className="bg-slate-900 border border-teal-500/40 rounded-2xl p-3 text-center space-y-2 shrink-0">
+                      <Camera className="w-8 h-8 text-teal-400 mx-auto" />
+                      <div className="text-xs text-slate-300">
+                        Viewfinder Locked: <strong className="text-white capitalize">{currentArea.replace('_', ' ')}</strong>
+                      </div>
+                      <button
+                        onClick={() => {
+                          soundManager.playSuccess();
+                          onTakePhoto();
+                          showPhoneToast('Snapshot saved to Aqualand Gallery!');
+                        }}
+                        className="w-full bg-teal-600 hover:bg-teal-500 text-white font-bold py-2 rounded-xl text-xs"
+                      >
+                        Capture Live 3D Photo
+                      </button>
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+                      <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                        Saved Gallery ({photos.length})
+                      </span>
+                      {photos.length === 0 ? (
+                        <p className="text-xs text-slate-500 text-center py-4">
+                          No snapshots yet. Tap Capture Live 3D Photo above!
+                        </p>
+                      ) : (
+                        photos.map((ph) => (
+                          <div
+                            key={ph.id}
+                            className="bg-slate-800/80 border border-slate-700 rounded-xl p-2 space-y-1.5"
+                          >
+                            {ph.dataUrl && (
+                              <img
+                                src={ph.dataUrl}
+                                alt={ph.title}
+                                className="w-full h-24 object-cover rounded-lg border border-slate-700"
+                              />
+                            )}
+                            <div className="flex justify-between text-[10px] text-slate-300">
+                              <span className="font-bold text-white">{ph.districtLabel}</span>
+                              <span>{new Date(ph.timestamp).toLocaleTimeString()}</span>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* 7. Messages App */}
+                {activeApp === 'messages' && (
+                  <div className="space-y-2 flex-1 overflow-y-auto text-xs pr-1">
+                    {[
+                      { sender: 'Elder Adebayo', msg: 'Tobi, check the Village Square tap when you have a moment.' },
+                      { sender: 'Captain Tunde', msg: 'High-tide brine is affecting Fisherman’s Haven nets—visit the pier dock!' },
+                      { sender: 'Dr. Zainab', msg: 'Greenfields greenhouses could use extra irrigation calibration.' },
+                      { sender: 'Ranger Binta', msg: 'Lions are roaming near Savanna Outpost—watch the fireline!' },
+                    ].map((m, idx) => {
+                      const replied = repliedMsgs.includes(idx);
+                      return (
+                        <div key={idx} className="bg-slate-800/80 p-2.5 rounded-xl border border-slate-700 space-y-1.5">
+                          <span className="font-bold text-teal-400 block">{m.sender}</span>
+                          <p className="text-slate-200 text-[11px]">{m.msg}</p>
+                          <button
+                            onClick={() => {
+                              soundManager.playClick();
+                              setRepliedMsgs((p) => (p.includes(idx) ? p : [...p, idx]));
+                              showPhoneToast(`Reply sent to ${m.sender}!`);
+                            }}
+                            className={`text-[10px] font-bold px-2.5 py-1 rounded-lg ${
+                              replied
+                                ? 'bg-emerald-950 text-emerald-300'
+                                : 'bg-teal-700 hover:bg-teal-600 text-white'
+                            }`}
+                          >
+                            {replied ? 'Replied: "On my way!"' : 'Send "On my way!"'}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* 8. GPS & Maps App */}
+                {activeApp === 'maps' && (
+                  <div className="space-y-3 flex-1 text-center py-3">
+                    <MapPin className="w-12 h-12 text-amber-400 mx-auto" />
+                    <h4 className="text-sm font-bold text-white">GPS Navigation</h4>
+                    <p className="text-xs text-slate-300">
+                      Current District:{' '}
+                      <span className="text-teal-300 font-bold capitalize">{currentArea.replace('_', ' ')}</span>
+                    </p>
+                    <p className="text-[11px] font-mono text-slate-400">
+                      Coords: X={playerPos[0].toFixed(1)}, Z={playerPos[2].toFixed(1)} &bull;{' '}
+                      {unlockedAreas.length}/13 Districts Unlocked
+                    </p>
+                    {damagedDistricts.length > 0 && (
+                      <div className="bg-rose-950/70 border border-rose-500/50 rounded-xl p-2 text-[11px] text-rose-200">
+                        {damagedDistricts.length} district(s) awaiting rebuild restoration.
+                      </div>
+                    )}
+                    {onOpenMap && (
+                      <button
+                        onClick={onOpenMap}
+                        className="w-full bg-teal-600 hover:bg-teal-500 text-white font-bold py-2.5 rounded-xl text-xs"
+                      >
+                        Open Full 13-District Regional Map
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* 9. YouTube App */}
+                {activeApp === 'youtube' && (
+                  <div className="space-y-2.5 flex-1 overflow-y-auto pr-1">
+                    <div className="bg-red-950/60 border border-red-500/50 rounded-xl p-3 space-y-1.5">
+                      <div className="flex items-center space-x-2 text-red-400 text-xs font-bold">
+                        <Play className="w-4 h-4 fill-current" />
+                        <span>NOW PLAYING</span>
+                      </div>
+                      <h4 className="text-xs font-bold text-white">{TUBE_VIDEOS[selectedTubeIdx].title}</h4>
+                      <p className="text-[11px] text-slate-300 leading-snug">
+                        {TUBE_VIDEOS[selectedTubeIdx].summary}
+                      </p>
+                    </div>
+                    {TUBE_VIDEOS.map((vid, idx) => (
+                      <button
+                        key={idx}
+                        onClick={() => {
+                          soundManager.playClick();
+                          setSelectedTubeIdx(idx);
+                        }}
+                        className={`w-full text-left p-2.5 rounded-xl border ${
+                          selectedTubeIdx === idx
+                            ? 'bg-slate-800 border-red-400 text-white'
+                            : 'bg-slate-900 border-slate-800 text-slate-300'
+                        }`}
+                      >
+                        <div className="text-xs font-bold">{vid.title}</div>
+                        <div className="text-[10px] text-slate-400">
+                          {vid.channel} &bull; {vid.views}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* 10. TikTok App */}
+                {activeApp === 'tiktok' && (
+                  <div className="space-y-2.5 flex-1 overflow-y-auto pr-1">
+                    {TOK_CLIPS.map((clip, idx) => {
+                      const liked = !!tokLikes[idx];
+                      return (
+                        <div
+                          key={idx}
+                          className="bg-slate-900 border border-slate-700 rounded-xl p-3 space-y-2"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-cyan-300">{clip.creator}</span>
+                            <Video className="w-4 h-4 text-slate-400" />
+                          </div>
+                          <p className="text-[11px] text-slate-200 leading-relaxed">{clip.caption}</p>
+                          <button
+                            onClick={() => {
+                              soundManager.playClick();
+                              setTokLikes((prev) => ({ ...prev, [idx]: !prev[idx] }));
+                            }}
+                            className={`flex items-center space-x-1.5 text-[11px] font-bold px-3 py-1 rounded-lg ${
+                              liked
+                                ? 'bg-rose-600 text-white'
+                                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                            }`}
+                          >
+                            <Heart className={`w-3.5 h-3.5 ${liked ? 'fill-current' : ''}`} />
+                            <span>{(clip.likes + (liked ? 1 : 0)).toLocaleString()} Likes</span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* 11. Browser App */}
+                {activeApp === 'browser' && (
+                  <div className="space-y-2.5 flex-1 overflow-y-auto text-xs text-slate-300 pr-1">
+                    <div className="bg-slate-800 p-2 rounded-lg font-mono text-[10px] text-teal-300">
+                      https://aqualand.wiki/{wikiTab}
+                    </div>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(['history', 'manual', 'records'] as const).map((t) => (
+                        <button
+                          key={t}
+                          onClick={() => setWikiTab(t)}
+                          className={`py-1 rounded-lg text-[10px] font-bold capitalize ${
+                            wikiTab === t ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400'
+                          }`}
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                    {wikiTab === 'history' && (
+                      <p className="leading-relaxed text-[11px]">
+                        Aqualand is a connected region of 13 communities founded around Grandfather Kunle&apos;s Omi-Ayo spring network—stretching from Windmill Valley and Highland Ridge down to Fisherman&apos;s Haven.
+                      </p>
+                    )}
+                    {wikiTab === 'manual' && (
+                      <p className="leading-relaxed text-[11px]">
+                        Hydro Safety: Maintain 70–82 PSI mains pressure. Activate Time Stop [I] or Reverse Time [O] during hazards, and dispatch emergency cruisers via Emergency 911.
+                      </p>
+                    )}
+                    {wikiTab === 'records' && (
+                      <div className="space-y-1.5">
+                        {Object.values(raceRecords).length === 0 ? (
+                          <p className="text-[11px] text-slate-400">
+                            No Speedster circuit times logged yet. Launch a 3D race from the Speed Dome app!
+                          </p>
+                        ) : (
+                          Object.values(raceRecords).map((rec) => (
+                            <div
+                              key={rec!.trackId}
+                              className="bg-slate-800 p-2 rounded-lg flex justify-between text-[11px]"
+                            >
+                              <span className="font-bold text-white capitalize">
+                                {rec!.trackId.replace('_', ' ')}
+                              </span>
+                              <span className="font-mono text-amber-300">
+                                {rec!.bestTimeSec.toFixed(2)}s (#{rec!.bestRank})
+                              </span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* 12. Music Player App */}
+                {activeApp === 'music' && (
+                  <div className="space-y-3 flex-1 text-center py-4">
+                    <Music className="w-14 h-14 text-purple-400 mx-auto" />
+                    <h4 className="text-sm font-bold text-white">Aqualand Groove FM</h4>
+                    <p className="text-xs text-slate-400">
+                      {musicPlaying ? 'Now Playing: "Rhythm of the Rainmaker"' : 'Audio Paused'}
+                    </p>
+                    <div className="flex gap-2 justify-center pt-2">
+                      <button
+                        onClick={() => {
+                          if (musicPlaying) {
+                            soundManager.stopAmbienceMusic();
+                            setMusicPlaying(false);
+                          } else {
+                            soundManager.startAmbienceMusic('explore');
+                            setMusicPlaying(true);
+                          }
+                        }}
+                        className="bg-purple-600 hover:bg-purple-500 text-white font-bold px-4 py-2 rounded-xl text-xs"
+                      >
+                        {musicPlaying ? 'Pause Music' : 'Play Music'}
+                      </button>
+                      <button
+                        onClick={() => soundManager.playSuccess()}
+                        className="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold px-4 py-2 rounded-xl text-xs flex items-center space-x-1"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                        <span>Test Chime</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* 13. Hydraulics Calculator App */}
+                {activeApp === 'calculator' && (
+                  <div className="space-y-2.5 flex-1 text-xs">
+                    <div className="bg-slate-800 p-3 rounded-xl space-y-1">
+                      <div className="flex justify-between text-slate-400 text-[10px]">
+                        <span>Live Network Flow</span>
+                        <span>{calcFlow} L/min</span>
+                      </div>
+                      <div className="text-right font-mono text-xl font-bold text-amber-300">
+                        {calcInput} PSI
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {['60', '70', '75', '80', '90', '100'].map((val) => (
+                        <button
+                          key={val}
+                          onClick={() => {
+                            soundManager.playClick();
+                            setCalcInput(val);
+                          }}
+                          className={`py-2 rounded-lg font-bold ${
+                            calcInput === val
+                              ? 'bg-orange-600 text-white'
+                              : 'bg-slate-800 hover:bg-slate-700 text-white'
+                          }`}
+                        >
+                          {val} PSI
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-teal-300 text-center font-medium">{calcHealth}</p>
+                  </div>
+                )}
+
+                {/* 14. Play Store */}
+                {activeApp === 'store' && (
+                  <div className="space-y-2.5 flex-1 overflow-y-auto text-xs text-slate-300 pr-1">
+                    <div className="text-center py-2">
+                      <ShoppingBag className="w-10 h-10 text-emerald-400 mx-auto mb-1" />
+                      <h4 className="text-sm font-bold text-white">Aqualand Play Store</h4>
+                      <p className="text-[10px] text-slate-400">16 Native Apps Installed &bull; Audio Packs</p>
+                    </div>
+                    {(['classic', 'chime', 'turbo'] as const).map((ring) => (
+                      <div
+                        key={ring}
+                        className="bg-slate-800/80 border border-slate-700 rounded-xl p-2.5 flex items-center justify-between"
+                      >
+                        <div>
+                          <div className="font-bold text-white capitalize">{ring} Ringtone Pack</div>
+                          <div className="text-[10px] text-slate-400">Free Aqualand OS Add-On</div>
+                        </div>
+                        <button
+                          onClick={() => {
+                            soundManager.playPhoneRing(ring);
+                            onUpdatePhoneSettings({ ...phoneSettings, ringtone: ring });
+                            showPhoneToast(`Ringtone switched to ${ring}!`);
+                          }}
+                          className={`px-3 py-1 rounded-lg text-[10px] font-bold ${
+                            phoneSettings.ringtone === ring
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-slate-700 hover:bg-slate-600 text-slate-200'
+                          }`}
+                        >
+                          {phoneSettings.ringtone === ring ? 'Active' : 'Apply'}
                         </button>
                       </div>
                     ))}
                   </div>
-                </div>
-              )}
+                )}
 
-              {/* News App View */}
-              {activeApp === 'news' && (
-                <div className="space-y-3 flex-1 overflow-y-auto pr-1">
-                  <div className="flex items-center justify-between mb-1">
-                    <div className="flex items-center space-x-1.5 text-rose-400 text-xs font-bold uppercase tracking-wider">
-                      <Radio className="w-4 h-4 animate-pulse" />
-                      <span>Aqualand Breaking News Feed</span>
-                    </div>
-                    <span className="text-[10px] text-slate-400">{articles.length} Reports</span>
-                  </div>
-                  {articles.map((art) => (
-                    <div
-                      key={art.id}
-                      onClick={() => onMarkArticleRead(art.id)}
-                      className={`p-3 rounded-xl border transition-all ${
-                        art.urgent
-                          ? 'bg-rose-950/70 border-rose-500/60 text-rose-100 shadow-md'
-                          : !art.read
-                          ? 'bg-slate-800/90 border-teal-500/50 text-slate-100'
-                          : 'bg-slate-800/60 border-slate-700/60 text-slate-300'
-                      }`}
-                    >
-                      <div className="flex justify-between items-center text-[10px] text-slate-400 mb-1">
-                        <span
-                          className={`font-bold px-1.5 py-0.5 rounded ${
-                            art.urgent ? 'bg-rose-900 text-rose-200' : 'bg-slate-700 text-amber-300'
-                          }`}
-                        >
-                          {art.category}
+                {/* 15. Settings App (Speed Governor, PIN Lock & Alerts) */}
+                {activeApp === 'settings' && (
+                  <div className="space-y-3 flex-1 text-xs text-slate-300 py-1 overflow-y-auto pr-1">
+                    {/* Speed Governor */}
+                    <div className="bg-slate-800/80 border border-amber-500/50 rounded-2xl p-3 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center space-x-2">
+                          <Gauge className="w-4 h-4 text-amber-400" />
+                          <span className="font-bold text-white">Speed Governor</span>
+                        </div>
+                        <span className="font-mono text-xs font-extrabold text-amber-300 bg-amber-950/90 px-2 py-0.5 rounded">
+                          {speedLimitMph} MPH
                         </span>
-                        <span>{art.time}</span>
                       </div>
-                      <h4 className="text-xs font-bold text-white mb-1">{art.title}</h4>
-                      <p className="text-[11px] leading-relaxed text-slate-300">{art.content}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Phone Calls App */}
-              {activeApp === 'phone' && (
-                <div className="space-y-2 flex-1 overflow-y-auto pr-1">
-                  <span className="text-xs text-slate-400 font-semibold mb-2 block">Quick Dial Contacts</span>
-                  {[
-                    { name: 'Elder Adebayo', title: 'Village Elder', num: '080-AQUALAND-1' },
-                    { name: 'Ranger Binta', title: 'Savanna Warden', num: '080-SAVANNA-2' },
-                    { name: 'Fisherman Jamil', title: 'Delta Fisheries', num: '080-DELTA-3' },
-                    { name: 'Miller Zaynab', title: 'Windmill Valley', num: '080-WIND-4' },
-                    { name: 'Emergency Dispatch', title: 'Heist & Fire Control', num: '911-AQUA' },
-                  ].map((c, i) => (
-                    <button
-                      key={i}
-                      onClick={() => {
-                        soundManager.playClick();
-                        setCallContact(c.name);
-                      }}
-                      className="w-full bg-slate-800/80 hover:bg-slate-700 p-3 rounded-xl border border-slate-700 text-left flex items-center justify-between"
-                    >
-                      <div>
-                        <h4 className="text-xs font-bold text-white">{c.name}</h4>
-                        <span className="text-[10px] text-teal-400">{c.title}</span>
-                      </div>
-                      <PhoneIcon className="w-4 h-4 text-emerald-400" />
-                    </button>
-                  ))}
-                  {callContact && (
-                    <div className="mt-4 p-3 bg-emerald-950/80 border border-emerald-500/50 rounded-xl text-center">
-                      <p className="text-xs text-emerald-200 font-bold mb-1">Calling {callContact}...</p>
-                      <p className="text-[10px] text-slate-300">
-                        &ldquo;Hello Tobi! Glad your phone is ringing. Keep up the great engineering work across Aqualand!&rdquo;
-                      </p>
-                      <button
-                        onClick={() => setCallContact(null)}
-                        className="mt-2 bg-rose-600 text-white text-[10px] font-bold px-4 py-1.5 rounded-lg"
-                      >
-                        End Call
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Nuclear Strike Controller */}
-              {activeApp === 'nuclear' && (
-                <div className="space-y-3 flex-1 overflow-y-auto pr-1">
-                  <div className="bg-red-950/80 border border-red-500/60 p-3 rounded-xl flex items-center space-x-2">
-                    <Skull className="w-6 h-6 text-red-400 animate-bounce shrink-0" />
-                    <div>
-                      <h4 className="text-xs font-bold text-red-200">Nuclear Strike Controller</h4>
-                      <p className="text-[10px] text-red-300">Authorized Atomic Warhead Launch System</p>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-400 block mb-1">Select Target District</label>
-                    <select
-                      value={nuclearTarget}
-                      onChange={(e) => setNuclearTarget(e.target.value)}
-                      className="w-full bg-slate-800 border border-slate-700 text-xs text-white p-2.5 rounded-xl"
-                    >
-                      <option value="Village Centre Square">Village Centre Square</option>
-                      <option value="Oja Market Quarter">Oja Market Quarter</option>
-                      <option value="Savanna Wildlife Outpost">Savanna Wildlife Outpost</option>
-                      <option value="River Delta Wetlands">River Delta Wetlands</option>
-                      <option value="Windmill Valley Power Station">Windmill Valley Power Station</option>
-                      <option value="Hilltop Reservoir">Hilltop Reservoir</option>
-                    </select>
-                  </div>
-
-                  <div className="p-3 bg-black/60 border border-red-900 rounded-xl text-[11px] text-slate-300 space-y-1">
-                    <p className="font-bold text-red-400 flex items-center space-x-1">
-                      <AlertTriangle className="w-3.5 h-3.5" />
-                      <span>WARNING: Catastrophic Impact</span>
-                    </p>
-                    <p>
-                      Triggering this warhead causes an immediate atomic explosion at {nuclearTarget}. News agencies will instantly report the disaster.
-                    </p>
-                  </div>
-
-                  <button
-                    onClick={handleLaunchStrike}
-                    className="w-full bg-red-600 hover:bg-red-500 text-white font-black py-3 rounded-xl shadow-lg transition-colors flex items-center justify-center space-x-2 text-xs uppercase tracking-wider"
-                  >
-                    <Flame className="w-4 h-4 fill-current" />
-                    <span>LAUNCH ATOMIC BOMB</span>
-                  </button>
-
-                  {strikeLaunched && (
-                    <div className="p-3 bg-amber-950/80 border border-amber-500/50 rounded-xl text-center text-xs text-amber-200 font-bold">
-                      Atomic Bomb Detonated Successfully! Breaking news report pushed to News App.
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Weather App */}
-              {activeApp === 'weather' && (
-                <div className="space-y-3 flex-1 text-center py-4">
-                  <CloudSun className="w-16 h-16 text-sky-400 mx-auto" />
-                  <h3 className="text-xl font-bold text-white uppercase">{weather}</h3>
-                  <p className="text-3xl font-black text-white">28°C</p>
-                  <p className="text-xs text-slate-400">
-                    Aqualand Meteorological Station • Humidity 64% • Wind 12 km/h
-                  </p>
-                </div>
-              )}
-
-              {/* Camera App */}
-              {activeApp === 'camera' && (
-                <div className="space-y-3 flex-1 flex flex-col items-center justify-center text-center">
-                  <Camera className="w-14 h-14 text-teal-400 animate-pulse" />
-                  <h4 className="text-sm font-bold text-white">Aqualand Snapshot Mode</h4>
-                  <p className="text-xs text-slate-400">Press button below to snap high-resolution photo of current view.</p>
-                  <button
-                    onClick={() => {
-                      soundManager.playSuccess();
-                      alert('Photo captured and saved to device gallery!');
-                    }}
-                    className="bg-teal-600 text-white font-bold px-6 py-2.5 rounded-xl text-xs"
-                  >
-                    Take Photo 📸
-                  </button>
-                </div>
-              )}
-
-              {/* Messages App */}
-              {activeApp === 'messages' && (
-                <div className="space-y-2 flex-1 overflow-y-auto text-xs pr-1">
-                  {[
-                    { sender: 'Elder Adebayo', msg: 'Tobi, please check the Village Square tap when you have a moment.' },
-                    { sender: 'Ranger Binta', msg: 'Bushfire contained at the savanna outposts. Thanks for your help!' },
-                    { sender: 'System Dispatch', msg: 'Emergency 911 dispatch active with one-tap disaster navigation.' },
-                  ].map((m, idx) => (
-                    <div key={idx} className="bg-slate-800/80 p-2.5 rounded-xl border border-slate-700">
-                      <span className="font-bold text-teal-400 block mb-0.5">{m.sender}</span>
-                      <p className="text-slate-200 text-[11px]">{m.msg}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* GPS Maps App */}
-              {activeApp === 'maps' && (
-                <div className="space-y-2 flex-1 text-center py-4">
-                  <MapPin className="w-12 h-12 text-amber-400 mx-auto" />
-                  <h4 className="text-sm font-bold text-white">GPS Navigation</h4>
-                  <p className="text-xs text-slate-300">
-                    Current District: <span className="text-teal-300 font-bold capitalize">{currentArea}</span>
-                  </p>
-                  <p className="text-[11px] text-slate-400">Satellite lock active across all 10 Aqualand districts.</p>
-                </div>
-              )}
-
-              {/* YouTube App */}
-              {activeApp === 'youtube' && (
-                <div className="space-y-2 flex-1 text-center py-4">
-                  <Tv className="w-12 h-12 text-red-500 mx-auto" />
-                  <h4 className="text-sm font-bold text-white">Aqualand Tube</h4>
-                  <p className="text-xs text-slate-300">&ldquo;Top 10 Engineer Hacks to Save the Last Drop&rdquo; (1.2M views)</p>
-                </div>
-              )}
-
-              {/* TikTok App */}
-              {activeApp === 'tiktok' && (
-                <div className="space-y-2 flex-1 text-center py-4">
-                  <Video className="w-12 h-12 text-cyan-400 mx-auto" />
-                  <h4 className="text-sm font-bold text-white">Aqualand Tok</h4>
-                  <p className="text-xs text-slate-300">Viral challenge: Reaching 2,000 MPH Flash Turbo in 3 seconds!</p>
-                </div>
-              )}
-
-              {/* Browser App */}
-              {activeApp === 'browser' && (
-                <div className="space-y-2 flex-1 text-xs text-slate-300">
-                  <div className="bg-slate-800 p-2 rounded-lg font-mono text-[10px] text-teal-300">
-                    https://aqualand.wiki/encyclopedia
-                  </div>
-                  <p className="leading-relaxed">
-                    Aqualand is a rural Nigerian community founded in 1984 around the Omi-Ayo water network. Famous for its renewable windmills, delta fisheries, and supersonic engineers.
-                  </p>
-                </div>
-              )}
-
-              {/* Music Player App */}
-              {activeApp === 'music' && (
-                <div className="space-y-3 flex-1 text-center py-6">
-                  <Music className="w-14 h-14 text-purple-400 mx-auto animate-bounce" />
-                  <h4 className="text-sm font-bold text-white">Aqualand Groove FM</h4>
-                  <p className="text-xs text-slate-400">Now Playing: &ldquo;Rhythm of the Rainmaker&rdquo;</p>
-                </div>
-              )}
-
-              {/* Calculator App */}
-              {activeApp === 'calculator' && (
-                <div className="space-y-3 flex-1 text-xs">
-                  <div className="bg-slate-800 p-2 text-right font-mono text-lg text-amber-300 rounded-xl">
-                    {calcInput} PSI
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    {['75', '80', '85', '90', '95', '100'].map((val) => (
-                      <button
-                        key={val}
-                        onClick={() => setCalcInput(val)}
-                        className="bg-slate-800 hover:bg-slate-700 py-2 rounded-lg text-white font-bold"
-                      >
-                        {val}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="text-[11px] text-teal-300 text-center font-medium mt-2">{calcResult}</p>
-                </div>
-              )}
-
-              {/* Play Store */}
-              {activeApp === 'store' && (
-                <div className="space-y-2 flex-1 text-xs text-slate-300 text-center py-4">
-                  <ShoppingBag className="w-12 h-12 text-emerald-400 mx-auto" />
-                  <h4 className="text-sm font-bold text-white">Aqualand Play Store</h4>
-                  <p className="text-[11px] text-slate-400">All 16 native apps are installed and fully updated to v4.3.</p>
-                </div>
-              )}
-
-              {/* Settings App with Live Speed Governor */}
-              {activeApp === 'settings' && (
-                <div className="space-y-3 flex-1 text-xs text-slate-300 py-2 overflow-y-auto">
-                  <div className="text-center pb-2 border-b border-slate-800">
-                    <SettingsIcon className="w-9 h-9 text-slate-400 mx-auto mb-1" />
-                    <h4 className="text-sm font-bold text-white">Aqualand OS Settings</h4>
-                    <p className="text-[10px] text-slate-400">Device: TOBI-PHONE-8841 • Firmware v3.4</p>
-                  </div>
-
-                  {/* Flash Turbo Speed Governor Card */}
-                  <div className="bg-slate-800/80 border border-amber-500/50 rounded-2xl p-3 space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center space-x-2">
-                        <div className="p-1.5 bg-amber-950/80 rounded-lg border border-amber-500/50 text-amber-400">
-                          <Gauge className="w-4 h-4" />
-                        </div>
-                        <div>
-                          <div className="text-xs font-bold text-white flex items-center space-x-1">
-                            <span>Speed Governor</span>
-                            <Flame className="w-3 h-3 text-amber-400" />
-                          </div>
-                          <div className="text-[10px] text-slate-400">Turbo Velocity Limit</div>
-                        </div>
-                      </div>
-                      <span className="font-mono text-xs font-extrabold text-amber-300 bg-amber-950/90 px-2 py-0.5 rounded border border-amber-500/50">
-                        {speedLimitMph} MPH
-                      </span>
-                    </div>
-
-                    {/* Presets */}
-                    <div>
-                      <div className="text-[10px] font-semibold text-slate-400 mb-1">Select Preset:</div>
                       <div className="grid grid-cols-4 gap-1">
-                        {[500, 1000, 2000, 2500].map((preset) => {
-                          const active = speedLimitMph === preset;
-                          return (
-                            <button
-                              key={preset}
-                              onClick={() => {
-                                soundManager.playClick();
-                                onSetSpeedLimit?.(preset);
-                              }}
-                              className={`py-1.5 px-0.5 rounded-lg text-[10px] font-bold transition-all text-center ${
-                                active
-                                  ? 'bg-amber-500 text-slate-950 shadow-md ring-1 ring-amber-300'
-                                  : 'bg-slate-700 text-slate-200 hover:bg-slate-600'
-                              }`}
-                            >
-                              {preset}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {/* Slider */}
-                    <div>
-                      <div className="flex justify-between text-[10px] text-slate-400 mb-0.5 font-medium">
-                        <span>200 MPH</span>
-                        <span>2,500 MPH</span>
+                        {[500, 1000, 2000, 2500].map((preset) => (
+                          <button
+                            key={preset}
+                            onClick={() => {
+                              soundManager.playClick();
+                              onSetSpeedLimit?.(preset);
+                            }}
+                            className={`py-1 rounded-lg text-[10px] font-bold ${
+                              speedLimitMph === preset
+                                ? 'bg-amber-500 text-slate-950'
+                                : 'bg-slate-700 text-slate-200'
+                            }`}
+                          >
+                            {preset}
+                          </button>
+                        ))}
                       </div>
                       <input
                         type="range"
@@ -763,68 +1530,97 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
                         step="50"
                         value={speedLimitMph}
                         onChange={(e) => onSetSpeedLimit?.(Number(e.target.value))}
-                        className="w-full accent-amber-400 cursor-pointer h-1.5 bg-slate-700 rounded-lg appearance-none"
+                        className="w-full accent-amber-400 cursor-pointer h-1.5 bg-slate-700 rounded-lg"
                       />
                     </div>
-                  </div>
 
-                  <div className="bg-slate-800/50 rounded-xl p-2.5 text-[11px] space-y-1 text-slate-400">
-                    <div className="flex justify-between">
-                      <span>Network:</span>
-                      <span className="text-emerald-400 font-mono font-semibold">Aqualand LTE-Safe</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Battery Health:</span>
-                      <span className="text-emerald-400 font-mono font-semibold">100% (Solar)</span>
+                    {/* PIN & Alert Toggles */}
+                    <div className="bg-slate-800/80 border border-slate-700 rounded-2xl p-3 space-y-2">
+                      <div className="font-bold text-white">Security &amp; Alerts</div>
+                      <label className="flex items-center justify-between cursor-pointer">
+                        <span>PIN Lock Screen ({phoneSettings.pinCode})</span>
+                        <input
+                          type="checkbox"
+                          checked={phoneSettings.pinEnabled}
+                          onChange={(e) =>
+                            onUpdatePhoneSettings({ ...phoneSettings, pinEnabled: e.target.checked })
+                          }
+                          className="accent-teal-500"
+                        />
+                      </label>
+                      <label className="flex items-center justify-between cursor-pointer">
+                        <span>News Push Alerts</span>
+                        <input
+                          type="checkbox"
+                          checked={phoneSettings.newsNotifications}
+                          onChange={(e) =>
+                            onUpdatePhoneSettings({
+                              ...phoneSettings,
+                              newsNotifications: e.target.checked,
+                            })
+                          }
+                          className="accent-teal-500"
+                        />
+                      </label>
+                      <label className="flex items-center justify-between cursor-pointer">
+                        <span>Emergency 911 Sirens</span>
+                        <input
+                          type="checkbox"
+                          checked={phoneSettings.emergencyAlerts}
+                          onChange={(e) =>
+                            onUpdatePhoneSettings({
+                              ...phoneSettings,
+                              emergencyAlerts: e.target.checked,
+                            })
+                          }
+                          className="accent-teal-500"
+                        />
+                      </label>
                     </div>
                   </div>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="flex-1 flex flex-col justify-between py-1">
-              {/* App Grid (16 Apps in 4x4 layout) */}
-              <div className="grid grid-cols-4 gap-3">
-                {APPS.map((app) => (
-                  <button
-                    key={app.id}
-                    onClick={() => handleSelectApp(app.id)}
-                    className="flex flex-col items-center space-y-1 group focus:outline-none relative"
-                  >
-                    <div
-                      className={`w-12 h-12 rounded-2xl ${app.color} flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform relative`}
+                )}
+              </div>
+            ) : (
+              /* Home App Grid (16 Named Apps) */
+              <div className="flex-1 flex flex-col justify-between py-1">
+                <div className="grid grid-cols-4 gap-3">
+                  {APPS.map((app) => (
+                    <button
+                      key={app.id}
+                      onClick={() => handleSelectApp(app.id)}
+                      className="flex flex-col items-center space-y-1 group focus:outline-none relative"
                     >
-                      {app.icon}
-                      {app.badge !== undefined && (
-                        <span
-                          className={`absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[9px] font-black px-1.5 py-0.2 rounded-full border border-slate-950 shadow-md ${
-                            app.pulseBadge ? 'animate-pulse' : ''
-                          }`}
-                        >
-                          {app.badge}
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-[9px] font-medium text-slate-300 text-center truncate w-full">
-                      {app.name}
-                    </span>
-                  </button>
-                ))}
-              </div>
+                      <div
+                        className={`w-12 h-12 rounded-2xl ${app.color} flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform relative`}
+                      >
+                        {app.icon}
+                        {app.badge !== undefined && (
+                          <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[9px] font-black px-1.5 py-0.2 rounded-full border border-slate-950 shadow-md">
+                            {app.badge}
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[9px] font-medium text-slate-300 text-center truncate w-full">
+                        {app.name}
+                      </span>
+                    </button>
+                  ))}
+                </div>
 
-              {/* Bottom Home Indicator Bar */}
-              <div className="flex justify-center pt-2">
-                <div className="w-32 h-1 bg-slate-600 rounded-full" />
+                <div className="flex justify-center pt-2">
+                  <div className="w-32 h-1 bg-slate-600 rounded-full" />
+                </div>
               </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
 
         {/* Close Phone Button */}
         <div className="bg-slate-950 p-2.5 border-t border-slate-800 flex justify-center shrink-0">
           <button
             onClick={() => {
               soundManager.playClick();
+              voiceManager.stop();
               onClose();
             }}
             className="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-6 py-1.5 rounded-xl transition-colors"

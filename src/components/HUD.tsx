@@ -26,6 +26,10 @@ import {
   Wind,
   Route,
   Smartphone,
+  Clock,
+  RotateCcw,
+  DoorOpen,
+  ShieldAlert,
 } from 'lucide-react';
 import {
   Mission,
@@ -34,7 +38,9 @@ import {
   WaterSimulationState,
   GameMode,
   ChapterId,
+  TimeAbilityState,
 } from '../types';
+import { AREA_METADATA } from '../game/worldCatalog';
 import { soundManager } from '../audio/soundManager';
 
 interface HUDProps {
@@ -51,6 +57,7 @@ interface HUDProps {
   exhausted: boolean;
   turboActive: boolean;
   flightActive: boolean;
+  flightLockedHoursRemaining?: number;
   speedMph: number;
   missionTrailEnabled: boolean;
   missionTargetLabel: string | null;
@@ -58,9 +65,14 @@ interface HUDProps {
   flashlightOn: boolean;
   notification: string | null;
   interactionPrompt: string | null;
+  timeAbilities?: TimeAbilityState;
+  activeInteriorName?: string | null;
   onToggleRun: () => void;
   onToggleTurbo: () => void;
   onToggleFlight: () => void;
+  onToggleTimeStop?: () => void;
+  onTriggerReverseTime?: () => void;
+  onExitInterior?: () => void;
   onToggleMissionTrail: () => void;
   onToggleFlashlight: () => void;
   onUseTool: (toolId: 'pressure_gauge' | 'water_test_kit' | 'inspection_scanner') => void;
@@ -91,6 +103,7 @@ export const HUD: React.FC<HUDProps> = ({
   exhausted,
   turboActive,
   flightActive,
+  flightLockedHoursRemaining = 0,
   speedMph,
   missionTrailEnabled,
   missionTargetLabel,
@@ -98,9 +111,14 @@ export const HUD: React.FC<HUDProps> = ({
   flashlightOn,
   notification,
   interactionPrompt,
+  timeAbilities,
+  activeInteriorName,
   onToggleRun,
   onToggleTurbo,
   onToggleFlight,
+  onToggleTimeStop,
+  onTriggerReverseTime,
+  onExitInterior,
   onToggleMissionTrail,
   onToggleFlashlight,
   onUseTool,
@@ -119,24 +137,7 @@ export const HUD: React.FC<HUDProps> = ({
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
 
-  const formatAreaName = (area: AreaId) => {
-    switch (area) {
-      case 'village_centre':
-        return 'Village Centre';
-      case 'market_quarter':
-        return 'Oja Market Quarter';
-      case 'riverbank':
-        return 'Riverbank';
-      case 'west_orchard':
-        return 'West Bank School & Orchard';
-      case 'water_station':
-        return 'Water Treatment Station';
-      case 'forest_trail':
-        return 'Forest Trail';
-      case 'hilltop_reservoir':
-        return 'Hilltop Reservoir';
-    }
-  };
+  const formatAreaName = (area: AreaId) => AREA_METADATA[area]?.name || 'Aqualand';
 
   const formatTime = (h: number) => {
     const hrs = Math.floor(h);
@@ -171,11 +172,32 @@ export const HUD: React.FC<HUDProps> = ({
 
   const isNight = timeOfDay < 5.5 || timeOfDay > 19.2;
   const pendingOptional = currentMission?.optionalObjectives?.find((o) => !o.completed);
-
   const turboIntensity = turboActive ? 0.35 + Math.min(1, speedMph / Math.max(1, speedLimitMph)) * 0.65 : 0;
 
   return (
     <div className="absolute inset-0 pointer-events-none flex flex-col justify-between p-4 z-30 select-none overflow-hidden">
+      {/* Time Stop Perimeter Visual Aura */}
+      {timeAbilities?.timeStopActive && (
+        <div
+          className="absolute inset-0 pointer-events-none border-4 border-sky-400/80"
+          style={{
+            background:
+              'radial-gradient(circle at center, rgba(14,165,233,0.03) 55%, rgba(56,189,248,0.22) 100%)',
+          }}
+        />
+      )}
+
+      {/* Reverse Time Perimeter Visual Aura */}
+      {timeAbilities?.reverseTimeActive && (
+        <div
+          className="absolute inset-0 pointer-events-none border-4 border-amber-400/85"
+          style={{
+            background:
+              'radial-gradient(circle at center, rgba(245,158,11,0.03) 55%, rgba(251,191,36,0.24) 100%)',
+          }}
+        />
+      )}
+
       {/* Animated Radial Motion Blur & Speed Lines Perimeter Overlay whenever Flash Turbo is enabled */}
       {turboActive && (
         <div
@@ -213,38 +235,12 @@ export const HUD: React.FC<HUDProps> = ({
               );
             })}
           </svg>
-          <svg
-            viewBox="0 0 1000 1000"
-            preserveAspectRatio="none"
-            className="absolute inset-0 w-full h-full turbo-streak-anim-delayed"
-          >
-            {Array.from({ length: 16 }).map((_, idx) => {
-              const angle = ((idx + 0.5) / 16) * Math.PI * 2;
-              const x1 = 500 + Math.cos(angle) * 345;
-              const y1 = 500 + Math.sin(angle) * 345;
-              const x2 = 500 + Math.cos(angle) * 690;
-              const y2 = 500 + Math.sin(angle) * 690;
-              return (
-                <line
-                  key={idx}
-                  x1={x1}
-                  y1={y1}
-                  x2={x2}
-                  y2={y2}
-                  stroke="#ffffff"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeOpacity="0.65"
-                />
-              );
-            })}
-          </svg>
         </div>
       )}
 
       {/* Top Bar */}
       <div className="relative z-10 flex flex-wrap justify-between items-start gap-2 w-full">
-        {/* Top-Left: Mode/Chapter, Location, Speed, Waypoint, Time, Weather */}
+        {/* Top-Left: Mode/Chapter, Location, Interior, Time Stop/Reverse Badges, Speed, Waypoint, Time, Weather */}
         <div className="flex flex-wrap items-center gap-2 pointer-events-auto">
           <div className="bg-emerald-950/90 border border-emerald-500/50 text-emerald-200 px-3 py-2 rounded-xl shadow-lg flex items-center space-x-1.5 text-xs font-bold">
             {gameMode === 'free_exploration' ? (
@@ -262,6 +258,38 @@ export const HUD: React.FC<HUDProps> = ({
             <span className="font-semibold text-xs sm:text-sm">{formatAreaName(currentArea)}</span>
           </div>
 
+          {activeInteriorName && (
+            <button
+              onClick={onExitInterior}
+              className="bg-indigo-950/95 hover:bg-indigo-900 border border-indigo-400 text-indigo-100 px-3 py-2 rounded-xl shadow-lg flex items-center space-x-1.5 text-xs font-bold"
+              title="Exit Building back to Aqualand"
+            >
+              <DoorOpen className="w-3.5 h-3.5 text-indigo-300" />
+              <span>Inside: {activeInteriorName} (Exit)</span>
+            </button>
+          )}
+
+          {timeAbilities?.timeStopActive && (
+            <div className="bg-sky-950/95 border border-sky-400 text-sky-100 px-3 py-2 rounded-xl shadow-lg flex items-center space-x-1.5 text-xs font-black">
+              <Clock className="w-3.5 h-3.5 text-sky-300" />
+              <span>TIME FROZEN ({timeAbilities.timeStopRemainingSec.toFixed(1)}s)</span>
+            </div>
+          )}
+
+          {timeAbilities?.reverseTimeActive && (
+            <div className="bg-amber-950/95 border border-amber-400 text-amber-100 px-3 py-2 rounded-xl shadow-lg flex items-center space-x-1.5 text-xs font-black">
+              <RotateCcw className="w-3.5 h-3.5 text-amber-300" />
+              <span>REWINDING TIME</span>
+            </div>
+          )}
+
+          {flightLockedHoursRemaining > 0.05 && (
+            <div className="bg-rose-950/90 border border-rose-500/60 text-rose-200 px-3 py-2 rounded-xl shadow-lg flex items-center space-x-1.5 text-xs font-bold">
+              <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
+              <span>Flight Lock: {flightLockedHoursRemaining.toFixed(1)}h</span>
+            </div>
+          )}
+
           {missionTrailEnabled && missionTargetLabel && (
             <div className="bg-teal-950/90 border border-teal-400/70 text-teal-100 px-3 py-2 rounded-xl shadow-lg flex items-center space-x-1.5 text-xs font-semibold">
               <Route className="w-3.5 h-3.5 text-teal-300" />
@@ -273,7 +301,7 @@ export const HUD: React.FC<HUDProps> = ({
 
           {turboActive && (
             <div className="bg-amber-950/90 border border-amber-400 text-amber-200 px-3 py-2 rounded-xl shadow-lg flex items-center space-x-2 text-xs font-bold">
-              <Flame className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
+              <Flame className="w-3.5 h-3.5 text-amber-300" />
               <span>{speedMph} / {speedLimitMph} MPH</span>
               <span className="text-[10px] text-amber-400 bg-amber-900/60 px-1.5 py-0.5 rounded border border-amber-500/40 font-mono">
                 TURBO
@@ -370,7 +398,7 @@ export const HUD: React.FC<HUDProps> = ({
       </div>
 
       {/* Unified Collapsible Bottom Control Dock */}
-      <div className="self-center flex flex-col items-center w-full max-w-4xl pointer-events-auto">
+      <div className="self-center flex flex-col items-center w-full max-w-5xl pointer-events-auto">
         <button
           onClick={() => {
             soundManager.playClick();
@@ -383,9 +411,9 @@ export const HUD: React.FC<HUDProps> = ({
         </button>
 
         {!dockCollapsed && (
-          <div className="bg-slate-900/95 border border-slate-700/90 w-full p-3.5 rounded-2xl shadow-2xl flex flex-col md:flex-row items-center justify-between gap-3">
+          <div className="bg-slate-900/95 border border-slate-700/90 w-full p-3.5 rounded-2xl shadow-2xl flex flex-col lg:flex-row items-center justify-between gap-3">
             {/* Active Mission / Exploration Status + Stamina */}
-            <div className="flex flex-col space-y-2 flex-1 w-full md:w-auto min-w-0">
+            <div className="flex flex-col space-y-2 flex-1 w-full lg:w-auto min-w-0">
               {gameMode === 'free_exploration' ? (
                 <div className="flex items-start space-x-2.5 bg-slate-950/80 border border-slate-800 px-3 py-2 rounded-xl">
                   <Compass className="w-4 h-4 text-cyan-400 mt-0.5 shrink-0" />
@@ -394,7 +422,7 @@ export const HUD: React.FC<HUDProps> = ({
                       Free Exploration
                     </span>
                     <span className="text-xs text-slate-300 truncate">
-                      Explore unlocked Aqualand areas, talk to villagers, collect notes &amp; test repairs freely.
+                      Explore 13 Aqualand districts, enter buildings, chat with NPCs, or launch 3D races.
                     </span>
                   </div>
                 </div>
@@ -467,7 +495,7 @@ export const HUD: React.FC<HUDProps> = ({
               </div>
             </div>
 
-            {/* Active Tools & Menu Dock */}
+            {/* Active Tools, Time Powers & Menu Dock */}
             <div className="flex flex-wrap items-center justify-center gap-1.5">
               <button
                 onClick={(e) => {
@@ -514,11 +542,10 @@ export const HUD: React.FC<HUDProps> = ({
                       ? 'bg-amber-600/40 border-amber-400 text-amber-100'
                       : 'bg-slate-800 border-slate-700 text-amber-300 hover:bg-slate-700'
                   }`}
-                  title="Configure Max Flash Turbo Speed Limit (500 - 2,500 MPH)"
+                  title="Configure Max Flash Turbo Speed Limit (200 - 2,500 MPH)"
                 >
                   <Gauge className="w-3.5 h-3.5 text-amber-400" />
                   <span className="font-mono font-bold">{speedLimitMph}</span>
-                  <span className="text-[10px] text-slate-400">MPH</span>
                 </button>
 
                 {showSpeedMenu && (
@@ -533,7 +560,6 @@ export const HUD: React.FC<HUDProps> = ({
                       </span>
                     </div>
 
-                    {/* Quick Presets */}
                     <div>
                       <div className="text-[10px] font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">
                         Preset Limits:
@@ -561,7 +587,6 @@ export const HUD: React.FC<HUDProps> = ({
                       </div>
                     </div>
 
-                    {/* Custom Range Slider (200 - 2500 MPH) */}
                     <div>
                       <div className="flex justify-between text-[10px] text-slate-400 mb-1 font-medium">
                         <span>200 MPH</span>
@@ -587,14 +612,65 @@ export const HUD: React.FC<HUDProps> = ({
                   onToggleFlight();
                 }}
                 className={`px-2.5 py-2 rounded-xl border transition-colors flex items-center space-x-1 text-xs font-semibold ${
-                  flightActive
+                  flightLockedHoursRemaining > 0.05
+                    ? 'bg-rose-950/60 border-rose-500/50 text-rose-300'
+                    : flightActive
                     ? 'bg-sky-600/40 border-sky-400 text-sky-200'
                     : 'bg-slate-800 border-slate-700 text-sky-300 hover:bg-slate-700'
                 }`}
                 title="Toggle Flight Mode (G)"
               >
                 <Wind className="w-3.5 h-3.5" />
-                <span>Fly</span>
+                <span>{flightLockedHoursRemaining > 0.05 ? 'Locked' : 'Fly'}</span>
+              </button>
+
+              {/* Time Stop (I) & Reverse Time (O) */}
+              <button
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onToggleTimeStop?.();
+                }}
+                className={`px-2.5 py-2 rounded-xl border transition-colors flex items-center space-x-1 text-xs font-semibold ${
+                  timeAbilities?.timeStopActive
+                    ? 'bg-sky-500/40 border-sky-300 text-sky-100'
+                    : (timeAbilities?.timeStopCooldownSec ?? 0) > 0.1
+                    ? 'bg-slate-900 border-slate-700 text-slate-500'
+                    : 'bg-slate-800 border-slate-700 text-sky-300 hover:bg-slate-700'
+                }`}
+                title="Time Stop (I): Freeze NPCs, vehicles, wildlife & clock for 10s"
+              >
+                <Clock className="w-3.5 h-3.5" />
+                <span>
+                  {timeAbilities?.timeStopActive
+                    ? `${timeAbilities.timeStopRemainingSec.toFixed(0)}s`
+                    : (timeAbilities?.timeStopCooldownSec ?? 0) > 0.1
+                    ? `${Math.ceil(timeAbilities!.timeStopCooldownSec)}s`
+                    : 'Stop [I]'}
+                </span>
+              </button>
+
+              <button
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onTriggerReverseTime?.();
+                }}
+                className={`px-2.5 py-2 rounded-xl border transition-colors flex items-center space-x-1 text-xs font-semibold ${
+                  timeAbilities?.reverseTimeActive
+                    ? 'bg-amber-500/40 border-amber-300 text-amber-100'
+                    : (timeAbilities?.reverseTimeCooldownSec ?? 0) > 0.1
+                    ? 'bg-slate-900 border-slate-700 text-slate-500'
+                    : 'bg-slate-800 border-slate-700 text-amber-300 hover:bg-slate-700'
+                }`}
+                title="Reverse Time (O): Rewind up to 8s of world movement"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>
+                  {timeAbilities?.reverseTimeActive
+                    ? 'Rewind'
+                    : (timeAbilities?.reverseTimeCooldownSec ?? 0) > 0.1
+                    ? `${Math.ceil(timeAbilities!.reverseTimeCooldownSec)}s`
+                    : 'Rewind [O]'}
+                </span>
               </button>
 
               <button
@@ -618,7 +694,7 @@ export const HUD: React.FC<HUDProps> = ({
                   soundManager.playClick();
                   onUseTool('pressure_gauge');
                 }}
-                className="p-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 rounded-xl transition-colors"
+                className="p-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 rounded-xl transition-colors"
                 title="Use Pressure Gauge"
               >
                 <Gauge className="w-4 h-4" />
@@ -629,7 +705,7 @@ export const HUD: React.FC<HUDProps> = ({
                   soundManager.playClick();
                   onUseTool('water_test_kit');
                 }}
-                className="p-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-300 rounded-xl transition-colors"
+                className="p-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-300 rounded-xl transition-colors"
                 title="Use Water Testing Kit"
               >
                 <FlaskConical className="w-4 h-4" />
@@ -640,20 +716,18 @@ export const HUD: React.FC<HUDProps> = ({
                   soundManager.playClick();
                   onUseTool('inspection_scanner');
                 }}
-                className="p-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-teal-300 rounded-xl transition-colors"
+                className="p-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-teal-300 rounded-xl transition-colors"
                 title="Pulse Portable Inspection Device"
               >
                 <Radar className="w-4 h-4" />
               </button>
-
-              <div className="w-px h-6 bg-slate-700 mx-0.5" />
 
               <button
                 onClick={() => {
                   soundManager.playClick();
                   onToggleFlashlight();
                 }}
-                className={`p-2.5 rounded-xl border transition-colors ${
+                className={`p-2 rounded-xl border transition-colors ${
                   flashlightOn
                     ? 'bg-amber-600/30 border-amber-400 text-amber-300'
                     : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
@@ -668,7 +742,7 @@ export const HUD: React.FC<HUDProps> = ({
                   soundManager.playClick();
                   onOpenInventory();
                 }}
-                className="p-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-xl transition-colors"
+                className="p-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-xl transition-colors"
                 title="Inventory (Tab)"
               >
                 <Package className="w-4 h-4" />
@@ -679,7 +753,7 @@ export const HUD: React.FC<HUDProps> = ({
                   soundManager.playClick();
                   onOpenJournal();
                 }}
-                className="p-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-xl transition-colors"
+                className="p-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-xl transition-colors"
                 title="Story Journal (J)"
               >
                 <BookOpen className="w-4 h-4" />
@@ -690,7 +764,7 @@ export const HUD: React.FC<HUDProps> = ({
                   soundManager.playClick();
                   onOpenMap();
                 }}
-                className="p-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-xl transition-colors"
+                className="p-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-xl transition-colors"
                 title="Map (M)"
               >
                 <MapIcon className="w-4 h-4" />
@@ -701,7 +775,7 @@ export const HUD: React.FC<HUDProps> = ({
                   soundManager.playClick();
                   onOpenPhone?.();
                 }}
-                className="relative p-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-xl transition-colors"
+                className="relative p-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-xl transition-colors"
                 title="Tobi's Smartphone & Emergency 911 (P)"
               >
                 <Smartphone className="w-4 h-4 text-cyan-400" />
@@ -717,7 +791,7 @@ export const HUD: React.FC<HUDProps> = ({
                   soundManager.playClick();
                   onOpenSettings();
                 }}
-                className="p-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-xl transition-colors"
+                className="p-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-xl transition-colors"
                 title="Settings"
               >
                 <Settings className="w-4 h-4" />

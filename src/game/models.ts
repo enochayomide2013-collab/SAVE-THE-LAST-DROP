@@ -2,51 +2,78 @@
  * Composite Multi-Part Procedural 3D Models & Terrain Elevation for Aqualand
  */
 import * as THREE from 'three';
-import { NPCData, InteractiveObject } from '../types';
+import { NPCData, InteractiveObject, BuildingInteriorDef, SpeedsterRacerProfile } from '../types';
 import { WorldTextures } from './textures';
+import { WildlifeSpec } from './worldCatalog';
 
 /**
  * Deterministic terrain height function so every actor, building, and prop
- * sits flush on the ground with zero floating.
+ * sits flush on the ground with zero floating across all 13 Aqualand districts.
  */
 export function groundHeightAt(x: number, z: number): number {
-  // River channel around x = -32
+  // River channel around x = -32 (stops before southern harbor)
   const riverDist = Math.abs(x + 32);
   let h = 0;
-  if (riverDist < 10) {
+  if (riverDist < 10 && z < 102) {
     const t = 1 - riverDist / 10;
     h -= t * t * 1.4;
   }
 
-  // Hilltop Reservoir elevation north (z < -38, central & east-north ridge)
-  if (z < -38 && x > -34) {
+  // Hilltop Reservoir elevation north (z < -38, central ridge)
+  if (z < -38 && x > -34 && x < 34) {
     const hillT = Math.min(1, (-38 - z) / 22);
     const smooth = hillT * hillT * (3 - 2 * hillT);
     h += smooth * 4.5;
   }
 
-  // Gentle rolling outer terrain perimeter (> 92m from center)
+  // Highland Ridge plateau northeast (around x=66, z=-74, elevation 5.0)
+  const highlandDist = Math.hypot(x - 66, z + 74);
+  if (highlandDist < 34) {
+    const ht = Math.max(0, Math.min(1, (34 - highlandDist) / 14));
+    const smooth = ht * ht * (3 - 2 * ht);
+    h = Math.max(h, smooth * 5.0);
+  }
+
+  // Windmill Valley plateau northwest (around x=-62, z=-58, elevation 4.0)
+  const windmillDist = Math.hypot(x + 62, z + 58);
+  if (windmillDist < 32) {
+    const wt = Math.max(0, Math.min(1, (32 - windmillDist) / 14));
+    const smooth = wt * wt * (3 - 2 * wt);
+    h = Math.max(h, smooth * 4.0);
+  }
+
+  // Gentle rolling outer terrain perimeter (> 138m from center)
   const distFromCenter = Math.hypot(x, z);
-  if (distFromCenter > 92) {
-    const rim = Math.min(1, (distFromCenter - 92) / 38);
+  if (distFromCenter > 138) {
+    const rim = Math.min(1, (distFromCenter - 138) / 38);
     h += rim * rim * 6.0;
   }
 
-  // Subtle organic undulation outside flat village, market, west bank & treatment pads
-  const inVillageSquare = Math.abs(x) < 18 && z > -30 && z < 16;
+  // Subtle organic undulation outside flat village, market, west bank, harbor, greenfields & pads
+  const inVillageSquare = Math.abs(x) < 20 && z > -34 && z < 18;
   const inMarketQuarter = x >= 14 && x < 56 && z > -8 && z < 34;
   const inWestOrchard = x <= -40 && x > -76 && z > -28 && z < 30;
   const inStationPad = x > 12 && x < 32 && z > -34 && z < -8;
-  const onHilltopPad = Math.abs(x) < 14 && z < -56 && z > -76;
+  const onHilltopPad = Math.abs(x) < 16 && z < -54 && z > -78;
+  const inFishermansHaven = Math.hypot(x + 24, z - 114) < 24;
+  const inRiverDelta = Math.hypot(x + 38, z - 88) < 24;
+  const inGreenfields = Math.hypot(x - 54, z + 48) < 24;
+  const inSavanna = Math.hypot(x - 72, z - 10) < 28;
   if (
     !inVillageSquare &&
     !inMarketQuarter &&
     !inWestOrchard &&
     !inStationPad &&
     !onHilltopPad &&
+    !inFishermansHaven &&
+    !inRiverDelta &&
+    !inGreenfields &&
+    !inSavanna &&
+    highlandDist >= 22 &&
+    windmillDist >= 22 &&
     riverDist >= 10
   ) {
-    h += Math.sin(x * 0.08) * Math.cos(z * 0.08) * 0.25;
+    h += Math.sin(x * 0.08) * Math.cos(z * 0.08) * 0.22;
   }
 
   return h;
@@ -223,52 +250,76 @@ export function createTobiRig(textures: WorldTextures, isSoftwareGl: boolean): T
   };
 }
 
+export interface NPCLimbRig {
+  bodyPivot: THREE.Group;
+  head: THREE.Group;
+  leftArm: THREE.Group;
+  rightArm: THREE.Group;
+  leftLeg: THREE.Group;
+  rightLeg: THREE.Group;
+}
+
 export function createNPCModel(npc: NPCData, textures: WorldTextures): THREE.Group {
   const group = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  group.add(bodyPivot);
 
   const skinMat = new THREE.MeshStandardMaterial({ color: npc.skinColor, roughness: 0.7 });
   const shirtMat = new THREE.MeshStandardMaterial({ color: npc.shirtColor, roughness: 0.65 });
   const pantsMat = new THREE.MeshStandardMaterial({ color: 0x28323e, roughness: 0.8 });
 
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.8, 0.36), shirtMat);
-  torso.position.y = 1.15;
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.78, 0.36), shirtMat);
+  torso.position.y = 1.16;
   torso.castShadow = true;
-  group.add(torso);
+  bodyPivot.add(torso);
 
-  const legL = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.52, 6, 8), pantsMat);
-  legL.position.set(-0.15, 0.4, 0);
-  legL.castShadow = true;
-  group.add(legL);
+  const leftLeg = new THREE.Group();
+  leftLeg.position.set(-0.15, 0.78, 0);
+  bodyPivot.add(leftLeg);
+  const legLMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.46, 6, 8), pantsMat);
+  legLMesh.position.y = -0.32;
+  legLMesh.castShadow = true;
+  leftLeg.add(legLMesh);
 
-  const legR = legL.clone();
-  legR.position.x = 0.15;
-  group.add(legR);
+  const rightLeg = new THREE.Group();
+  rightLeg.position.set(0.15, 0.78, 0);
+  bodyPivot.add(rightLeg);
+  const legRMesh = legLMesh.clone();
+  rightLeg.add(legRMesh);
 
-  const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.45, 6, 8), shirtMat);
-  armL.position.set(-0.39, 1.12, 0);
-  group.add(armL);
+  const leftArm = new THREE.Group();
+  leftArm.position.set(-0.39, 1.46, 0);
+  bodyPivot.add(leftArm);
+  const armLMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.42, 6, 8), shirtMat);
+  armLMesh.position.y = -0.25;
+  leftArm.add(armLMesh);
 
-  const armR = armL.clone();
-  armR.position.x = 0.39;
-  group.add(armR);
+  const rightArm = new THREE.Group();
+  rightArm.position.set(0.39, 1.46, 0);
+  bodyPivot.add(rightArm);
+  const armRMesh = armLMesh.clone();
+  rightArm.add(armRMesh);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 14), skinMat);
+  const head = new THREE.Group();
   head.position.y = 1.78;
-  head.castShadow = true;
-  group.add(head);
+  bodyPivot.add(head);
+
+  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 14), skinMat);
+  cranium.castShadow = true;
+  head.add(cranium);
 
   if (npc.hatColor !== undefined) {
     const hatMat = new THREE.MeshStandardMaterial({ color: npc.hatColor, roughness: 0.65 });
     const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.27, 0.18, 16), hatMat);
-    hat.position.y = 1.98;
-    group.add(hat);
+    hat.position.y = 0.2;
+    head.add(hat);
   } else {
     const hair = new THREE.Mesh(
       new THREE.SphereGeometry(0.25, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
       new THREE.MeshStandardMaterial({ color: 0x181818, roughness: 0.9 }),
     );
-    hair.position.y = 1.81;
-    group.add(hair);
+    hair.position.y = 0.03;
+    head.add(hair);
   }
 
   // Ground contact shadow
@@ -298,6 +349,9 @@ export function createNPCModel(npc: NPCData, textures: WorldTextures): THREE.Gro
   marker.position.y = 2.45;
   marker.name = 'npc_marker';
   group.add(marker);
+
+  const rig: NPCLimbRig = { bodyPivot, head, leftArm, rightArm, leftLeg, rightLeg };
+  group.userData.rig = rig;
 
   const [nx, , nz] = npc.position;
   group.position.set(nx, groundHeightAt(nx, nz), nz);
@@ -436,6 +490,14 @@ export function createBuilding(
   const [bx, , bz] = pos;
   group.position.set(bx, groundHeightAt(bx, bz), bz);
   group.rotation.y = rotY;
+  group.userData.buildingMeta = {
+    originalColor: wallTint,
+    originalPos: group.position.clone(),
+    originalRotY: rotY,
+    wallsMesh: walls,
+    roofMesh: roof,
+    damaged: false,
+  };
   return { group, windowMaterials };
 }
 
@@ -863,6 +925,35 @@ export function createInteractiveProp(
     core.position.y = 2.2;
     core.name = 'status_accent';
     group.add(core);
+  } else if (obj.type === 'door') {
+    const portalFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(1.45, 2.35, 0.24),
+      new THREE.MeshStandardMaterial({
+        color: 0x0ea5e9,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.45,
+        transparent: true,
+        opacity: 0.35,
+      }),
+    );
+    portalFrame.position.y = 1.2;
+    portalFrame.name = 'status_accent';
+    group.add(portalFrame);
+  } else if (obj.type === 'rebuild_site') {
+    const slab = new THREE.Mesh(
+      new THREE.BoxGeometry(2.8, 0.25, 2.8),
+      new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.95 }),
+    );
+    slab.position.y = 0.125;
+    group.add(slab);
+
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(0.28, 0.7, 8),
+      statusMat,
+    );
+    cone.position.set(0, 0.6, 0);
+    cone.name = 'status_accent';
+    group.add(cone);
   }
 
   const [ox, , oz] = obj.position;
@@ -1281,3 +1372,341 @@ export function createInstancedRocks(scene: THREE.Scene): THREE.InstancedMesh {
   scene.add(rocks);
   return rocks;
 }
+
+export interface SpeedsterVisualRig {
+  root: THREE.Group;
+  bodyPivot: THREE.Group;
+  leftArm: THREE.Group;
+  rightArm: THREE.Group;
+  leftLeg: THREE.Group;
+  rightLeg: THREE.Group;
+  trailMesh: THREE.Mesh;
+  shieldMesh: THREE.Mesh;
+}
+
+export function createSpeedsterRacerRig(profile: SpeedsterRacerProfile): SpeedsterVisualRig {
+  const root = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  root.add(bodyPivot);
+
+  const primaryMat = new THREE.MeshStandardMaterial({
+    color: profile.primaryColor,
+    roughness: 0.35,
+    metalness: 0.25,
+  });
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: profile.accentColor,
+    emissive: profile.accentColor,
+    emissiveIntensity: 0.35,
+    roughness: 0.25,
+    metalness: 0.5,
+  });
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.78, 0.36), primaryMat);
+  torso.position.y = 1.18;
+  torso.castShadow = true;
+  bodyPivot.add(torso);
+
+  const chestEmblem = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), accentMat);
+  chestEmblem.position.set(0, 1.24, 0.21);
+  bodyPivot.add(chestEmblem);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), primaryMat);
+  head.position.y = 1.78;
+  head.castShadow = true;
+  bodyPivot.add(head);
+
+  // Signature headgear / silhouette
+  if (profile.id === 'sonic') {
+    for (let i = 0; i < 3; i++) {
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.42, 8), primaryMat);
+      spike.rotation.x = -Math.PI * 0.45;
+      spike.position.set(0, 1.88 - i * 0.14, -0.26);
+      bodyPivot.add(spike);
+    }
+  } else if (profile.id === 'flash' || profile.id === 'reverse_flash') {
+    [-0.25, 0.25].forEach((ex) => {
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.22, 0.16), accentMat);
+      wing.position.set(ex, 1.84, -0.02);
+      wing.rotation.z = ex < 0 ? 0.3 : -0.3;
+      bodyPivot.add(wing);
+    });
+  } else if (profile.id === 'superman') {
+    const cape = new THREE.Mesh(
+      new THREE.BoxGeometry(0.68, 1.05, 0.05),
+      new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.65 }),
+    );
+    cape.position.set(0, 1.05, -0.24);
+    cape.rotation.x = 0.28;
+    bodyPivot.add(cape);
+  } else if (profile.id === 'quicksilver') {
+    const goggles = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.1, 0.14), accentMat);
+    goggles.position.set(0, 1.8, 0.21);
+    bodyPivot.add(goggles);
+  }
+
+  const leftArm = new THREE.Group();
+  leftArm.position.set(-0.4, 1.48, 0);
+  bodyPivot.add(leftArm);
+  const armMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.44, 6, 8), primaryMat);
+  armMesh.position.y = -0.25;
+  leftArm.add(armMesh);
+
+  const rightArm = new THREE.Group();
+  rightArm.position.set(0.4, 1.48, 0);
+  bodyPivot.add(rightArm);
+  rightArm.add(armMesh.clone());
+
+  const leftLeg = new THREE.Group();
+  leftLeg.position.set(-0.16, 0.8, 0);
+  bodyPivot.add(leftLeg);
+  const legMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.46, 6, 8), accentMat);
+  legMesh.position.y = -0.3;
+  leftLeg.add(legMesh);
+
+  const rightLeg = new THREE.Group();
+  rightLeg.position.set(0.16, 0.8, 0);
+  bodyPivot.add(rightLeg);
+  rightLeg.add(legMesh.clone());
+
+  // Glowing speed tail trail attached behind runner
+  const trailMat = new THREE.MeshBasicMaterial({
+    color: profile.accentColor,
+    transparent: true,
+    opacity: 0.45,
+  });
+  const trailMesh = new THREE.Mesh(new THREE.ConeGeometry(0.32, 3.4, 10), trailMat);
+  trailMesh.rotation.x = Math.PI / 2;
+  trailMesh.position.set(0, 1.0, -1.9);
+  trailMesh.visible = false;
+  root.add(trailMesh);
+
+  const shieldMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(1.15, 16, 12),
+    new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.45,
+    }),
+  );
+  shieldMesh.position.y = 1.05;
+  shieldMesh.visible = false;
+  root.add(shieldMesh);
+
+  return {
+    root,
+    bodyPivot,
+    leftArm,
+    rightArm,
+    leftLeg,
+    rightLeg,
+    trailMesh,
+    shieldMesh,
+  };
+}
+
+export function createWildlifeRig(spec: WildlifeSpec): THREE.Group {
+  const group = new THREE.Group();
+  const mainMat = new THREE.MeshStandardMaterial({ color: spec.primaryColor, roughness: 0.78 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: spec.accentColor, roughness: 0.72 });
+
+  if (spec.species === 'snake') {
+    for (let i = 0; i < 6; i++) {
+      const seg = new THREE.Mesh(
+        new THREE.SphereGeometry(0.22 - i * 0.025, 10, 8),
+        i % 2 === 0 ? mainMat : accentMat,
+      );
+      seg.position.set(Math.sin(i * 0.8) * 0.25, 0.16, -i * 0.34);
+      group.add(seg);
+    }
+  } else {
+    const bodyLen = spec.species === 'antelope' ? 1.2 : 1.45;
+    const legH = spec.species === 'antelope' ? 0.82 : 0.62;
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.56, bodyLen), mainMat);
+    torso.position.y = legH + 0.22;
+    torso.castShadow = true;
+    group.add(torso);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), mainMat);
+    head.position.set(0, legH + 0.48, bodyLen * 0.55);
+    head.castShadow = true;
+    group.add(head);
+
+    if (spec.species === 'lion') {
+      const mane = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42, 1), accentMat);
+      mane.position.set(0, legH + 0.48, bodyLen * 0.46);
+      group.add(mane);
+    } else if (spec.species === 'antelope') {
+      [-0.12, 0.12].forEach((hx) => {
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.42, 6), accentMat);
+        horn.position.set(hx, legH + 0.82, bodyLen * 0.52);
+        horn.rotation.x = -0.25;
+        group.add(horn);
+      });
+    } else if (spec.species === 'tiger') {
+      for (let s = -0.4; s <= 0.4; s += 0.26) {
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.35, 0.08), accentMat);
+        stripe.position.set(0, legH + 0.24, s);
+        group.add(stripe);
+      }
+    }
+
+    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.7, 6), accentMat);
+    tail.position.set(0, legH + 0.25, -bodyLen * 0.65);
+    tail.rotation.x = -0.7;
+    group.add(tail);
+
+    [
+      [-0.22, bodyLen * 0.38],
+      [0.22, bodyLen * 0.38],
+      [-0.22, -bodyLen * 0.38],
+      [0.22, -bodyLen * 0.38],
+    ].forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, legH, 8), mainMat);
+      leg.position.set(lx, legH / 2, lz);
+      leg.castShadow = true;
+      group.add(leg);
+    });
+  }
+
+  const [wx, , wz] = spec.homePos;
+  group.position.set(wx, groundHeightAt(wx, wz), wz);
+  return group;
+}
+
+export function createEmergencyVehicleRig(kind: 'police' | 'fire' | 'ambulance'): THREE.Group {
+  const group = new THREE.Group();
+  const bodyColor = kind === 'police' ? 0x1e293b : kind === 'fire' ? 0xdc2626 : 0xf8fafc;
+  const accentColor = kind === 'police' ? 0x3b82f6 : kind === 'fire' ? 0xfacc15 : 0xef4444;
+
+  const chassis = new THREE.Mesh(
+    new THREE.BoxGeometry(2.1, 0.85, 4.4),
+    new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.4, metalness: 0.3 }),
+  );
+  chassis.position.y = 0.72;
+  chassis.castShadow = true;
+  group.add(chassis);
+
+  const cabin = new THREE.Mesh(
+    new THREE.BoxGeometry(1.9, 0.75, 2.2),
+    new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.35 }),
+  );
+  cabin.position.set(0, 1.45, 0.25);
+  cabin.castShadow = true;
+  group.add(cabin);
+
+  const lightbar = new THREE.Mesh(
+    new THREE.BoxGeometry(1.3, 0.16, 0.32),
+    new THREE.MeshStandardMaterial({
+      color: accentColor,
+      emissive: accentColor,
+      emissiveIntensity: 1.4,
+    }),
+  );
+  lightbar.position.set(0, 1.9, 0.25);
+  lightbar.name = 'siren_bar';
+  group.add(lightbar);
+
+  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 });
+  [
+    [-1.05, 1.35],
+    [1.05, 1.35],
+    [-1.05, -1.35],
+    [1.05, -1.35],
+  ].forEach(([wx, wz]) => {
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.32, 12), wheelMat);
+    wheel.rotation.z = Math.PI / 2;
+    wheel.position.set(wx, 0.42, wz);
+    group.add(wheel);
+  });
+
+  return group;
+}
+
+export function createBuildingInteriorGroup(
+  def: BuildingInteriorDef,
+  textures: WorldTextures,
+  baseY = 200,
+): THREE.Group {
+  const group = new THREE.Group();
+  const [rw, rh, rd] = def.roomSize;
+
+  const floor = new THREE.Mesh(
+    new THREE.BoxGeometry(rw, 0.25, rd),
+    new THREE.MeshStandardMaterial({ map: textures.woodPlank, color: def.floorColor, roughness: 0.8 }),
+  );
+  floor.position.y = -0.125;
+  floor.receiveShadow = true;
+  group.add(floor);
+
+  const wallMat = new THREE.MeshStandardMaterial({ color: def.wallColor, roughness: 0.85 });
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(rw, rh, 0.3), wallMat);
+  backWall.position.set(0, rh / 2, -rd / 2);
+  group.add(backWall);
+
+  const frontWall = new THREE.Mesh(new THREE.BoxGeometry(rw, rh, 0.3), wallMat);
+  frontWall.position.set(0, rh / 2, rd / 2);
+  group.add(frontWall);
+
+  const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.3, rh, rd), wallMat);
+  leftWall.position.set(-rw / 2, rh / 2, 0);
+  group.add(leftWall);
+
+  const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.3, rh, rd), wallMat);
+  rightWall.position.set(rw / 2, rh / 2, 0);
+  group.add(rightWall);
+
+  const ceiling = new THREE.Mesh(
+    new THREE.BoxGeometry(rw, 0.25, rd),
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.9 }),
+  );
+  ceiling.position.y = rh;
+  group.add(ceiling);
+
+  // Glowing exit door at south wall
+  const exitDoor = new THREE.Mesh(
+    new THREE.BoxGeometry(1.3, 2.2, 0.16),
+    new THREE.MeshStandardMaterial({
+      color: 0x0ea5e9,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.55,
+      roughness: 0.4,
+    }),
+  );
+  exitDoor.position.set(0, 1.1, rd / 2 - 0.18);
+  group.add(exitDoor);
+
+  // Interior warm lamp
+  const roomLight = new THREE.PointLight(0xfff3d6, 2.8, 16, 1.4);
+  roomLight.position.set(0, rh - 0.6, 0);
+  group.add(roomLight);
+
+  // Props
+  def.props.forEach((p) => {
+    const col = p.color ?? 0x78350f;
+    const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.72 });
+    let mesh: THREE.Mesh;
+    if (p.kind === 'bed' || p.kind === 'medical_bed') {
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.55, 2.1), mat);
+      mesh.position.set(p.offset[0], 0.275, p.offset[2]);
+    } else if (p.kind === 'shelf') {
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.1, 0.55), mat);
+      mesh.position.set(p.offset[0], 1.05, p.offset[2]);
+    } else if (p.kind === 'water_jar') {
+      mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.28, 0.95, 12), mat);
+      mesh.position.set(p.offset[0], 0.475, p.offset[2]);
+    } else if (p.kind === 'radio') {
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.0, 0.6), mat);
+      mesh.position.set(p.offset[0], 0.5, p.offset[2]);
+    } else {
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.85, 0.9), mat);
+      mesh.position.set(p.offset[0], 0.425, p.offset[2]);
+    }
+    group.add(mesh);
+  });
+
+  group.position.set(0, baseY, 0);
+  return group;
+}
+

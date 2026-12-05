@@ -1,0 +1,2162 @@
+PROMPT NEEDED FOR YOU TO DO EFFEFCTIVELY
+SAVE THE LAST DROP
+ULTIMATE GAME DEVELOPMENT MASTER SPECIFICATION
+(Open-world 3D) (Third-person) (Story + Free Roam)
+Development objective: Upgrade the existing playable Three.js browser game, preserving its existing progress and systems. Do not silently replace it with a Godot project or a different game engine.
+________________________________________
+1. Complete game identity
+Category	Specification
+Game title	SAVE THE LAST DROP
+Main character	Tobi
+Setting	Aqualand, fictional Nigerian community
+Genre	Open-world adventure, superhero, simulation, racing
+Camera	Third-person
+Platform	Browser/desktop
+Engine	Existing Three.js and TypeScript implementation
+Game modes	Story, Free Exploration, Challenge
+Visual direction	High-quality cinematic stylized realism
+Main theme	Community, adventure, water conservation and heroism
+The main character: Tobi
+Tobi must maintain a consistent appearance throughout the game.
+His abilities include:
+•	Walking, running and sprinting.
+•	Jumping and crouching.
+•	Flash Turbo speed.
+•	Flight.
+•	Step Up Turbo Boost.
+•	Flashlight.
+•	Using tools.
+•	Interacting with objects.
+•	Talking to NPCs.
+•	Using his smartphone.
+•	Participating in races.
+•	Completing rescue missions.
+•	Performing non-lethal superhero takedowns.
+Game modes
+Story Mode: A complete narrative with chapters, missions, character development, dialogue and multiple endings.
+Free Exploration: Freely explore unlocked districts, meet NPCs, discover locations, enter buildings and participate in random events.
+Challenge Mode: Replayable speed races, water engineering challenges, emergency response missions and timed objectives.
+________________________________________
+2. Aqualand: the expanded open world
+The existing ten-district world must be preserved and expanded rather than replaced.
+The ten districts
+1.	Village Centre: Main town square, residential buildings, public taps, community hall and village elder.
+2.	Riverbank: Flowing river, wooden bridge, water collection, pollution investigations and fishing locations.
+3.	Water Treatment Station: Pumps, tanks, filtration machinery and engineering puzzles.
+4.	Forest Trail: Hidden notes, old infrastructure, wildlife and forest exploration.
+5.	Hilltop Reservoir: Elevated water tanks, control room and final water distribution system.
+6.	Oja Market Quarter: Shops, market stalls, blacksmith, traders, market borehole and community stories.
+7.	West Bank School & Orchard: School, clinic, mango trees, farms, workshop and family stories.
+8.	Savanna Wildlife Outpost: Ranger station, wildlife rescue centre, animal observation and savanna exploration.
+9.	River Delta Wetlands: Wetlands, water channels, boats, wildlife, flood prevention and tidal puzzles.
+10.	Windmill Valley: Wind turbines, agricultural land, renewable energy, machinery and new communities.
+Three additional communities
+Add three distinct settlements, each with its own identity, architecture, inhabitants, landmarks, local history and missions.
+Community 11: Fisherman's Haven
+A riverside settlement built around fishing and boat transport.
+Story: The Disappearing Catch.
+NPCs investigate declining fish populations, damaged waterways and the disappearance of an old fishing boat.
+________________________________________
+Community 12: Greenfields
+A farming community with crop fields, irrigation channels and agricultural workshops.
+Story: The Forgotten Harvest.
+Tobi helps farmers restore irrigation, investigate damaged farmland and recover an old farming cooperative.
+________________________________________
+Community 13: Highland Ridge
+A mountain community with winding roads, waterfalls and elevated settlements.
+Story: The Bell of Highland Ridge.
+Tobi investigates an abandoned communication tower, reconnects isolated residents and uncovers a forgotten community history.
+All thirteen districts/communities should be connected through roads, footpaths, bridges and appropriate transportation.
+Buildings must be enterable
+Every important building should have an actual interior, not merely an exterior door.
+Examples:
+•	Houses and apartments.
+•	Shops and supermarkets.
+•	Banks.
+•	Hospitals and clinics.
+•	Schools.
+•	Police stations.
+•	Fire stations.
+•	Restaurants.
+•	Hotels.
+•	Workshops.
+•	Community centres.
+•	Offices.
+•	Wildlife rescue facilities.
+•	Racing facilities.
+Interior gameplay must support doors, stairs, furniture, NPCs, conversations, lighting, sound and interactive objects.
+________________________________________
+3. The complete smartphone system
+Phone access: P by default, with a remappable key and a HUD button.
+The smartphone must be a real interactive system.
+Shared phone workflow
+1.	Tobi opens his phone.
+2.	The home screen appears.
+3.	The player selects an application.
+4.	The selected application opens.
+5.	Its data loads from the actual game systems.
+6.	The player interacts with its controls.
+7.	Changes are saved where appropriate.
+8.	Notifications can arrive while other applications are being used.
+9.	The player can return to the home screen or switch applications.
+10.	Closing the phone returns control to Tobi.
+When the phone is open, Tobi should normally stop moving, unless the game explicitly supports background phone use.
+All 16 apps and their complete workflows
+1. Aqualand News
+Workflow: An event occurs → Event Manager publishes an update → News Manager generates a headline → Aqualand News displays a notification → Player opens the article → Player views details and location.
+Features: breaking news, categories, articles, search, history, live event status, emergency links and saved articles.
+News categories: crime, community, weather, wildlife, accidents, racing, infrastructure and public safety.
+________________________________________
+2. Emergency 911
+Workflow: An emergency occurs → Emergency Manager registers it → The app receives the incident → The player selects it → The map calculates distance → Mission Trail guides Tobi → The player responds → The incident is resolved → Emergency status changes.
+Features: active incidents, nearest emergency, location, severity, response teams, rescue missions and dispatch status.
+________________________________________
+3. Phone Calls
+Workflow: Open contacts → Select NPC or enter a number → Press Call → NPC answers or is unavailable → A voice conversation starts → Player selects dialogue responses where supported → Call ends → History updates.
+Features: contacts, numeric dial pad, individual numbers, incoming calls, missed calls, voice identities, call duration, voicemail-style messages and call history.
+________________________________________
+4. Strike Control
+Workflow: Open the app → Select a fictional environmental simulation → Choose a permitted test location → Review a warning → Confirm → A cinematic aerial event plays → Environmental effects appear → Emergency services respond → News publishes an update → Reconstruction objectives become available.
+Features: location selection, simulation preview, event confirmation, visual effects, evacuation, temporary structure damage and rebuilding.
+The feature must remain a fictional, non-lethal environmental disaster simulation. No mass civilian casualties or real-world nuclear weapon functionality.
+________________________________________
+5. Weather
+Workflow: Open app → Read the current district's weather → Select forecast → View upcoming in-game conditions → Return to the game and observe the corresponding environment.
+Features: temperature, rain, wind, clouds, storms, forecasts, weather alerts and district-specific conditions.
+________________________________________
+6. Camera
+Workflow: Open camera → View the live 3D scene → Frame the subject → Zoom or switch mode → Capture → Save to gallery → Review photographs.
+Features: screenshots, zoom, photo gallery, optional filters and mission photography.
+________________________________________
+7. Messages
+Workflow: An NPC or game system sends a message → Notification appears → Player opens inbox → Reads conversation → Replies where supported → Message history is saved.
+Features: NPC conversations, mission invitations, emergency messages, unread indicators, group messages and message history.
+________________________________________
+8. GPS & Map
+Workflow: Open map → Read Tobi's real position → Select district, building or event → Set waypoint → Calculate route → Activate Mission Trail → Follow the live 3D route.
+Features: coordinates, distance, elevation, discovered landmarks, NPC locations where appropriate, fast travel, waypoints and route tracking.
+________________________________________
+9. YouTube
+Workflow: Open → Browse videos → Select creator or category → Play video → Like or save → Return to the feed.
+Features: fictional creators, tutorials, documentaries, racing highlights, wildlife videos, subscriptions and watch history.
+________________________________________
+10. TikTok
+Workflow: Open → Scroll vertical videos → Like → Comment → Follow creators → Upload supported in-game recordings.
+Features: NPC creators, trending clips, comedy, racing, community videos, profiles and saved videos.
+________________________________________
+11. Browser
+Workflow: Open browser → Enter a search → Search fictional Aqualand websites → Open results → Read pages → Save useful information.
+Features: archives, community websites, engineering research, environmental information, history and hidden clues.
+________________________________________
+12. Music Player
+Workflow: Open → Select music → Play → Pause, skip or adjust volume → Create playlist → Return to gameplay with music continuing if supported.
+Features: playlists, tracks, album art, volume, shuffle and repeat.
+________________________________________
+13. Hydraulics Calculator
+Workflow: Select calculation → Enter measurements → Calculate → Review result → Save calculation → Apply it to relevant engineering challenges.
+Features: pressure, flow, volume, conversions, tank capacity and pump calibration.
+________________________________________
+14. Speed Dome
+Workflow: Open → Select race → Select difficulty → Choose track → Enter physical racing arena → Complete countdown → Race AI opponents → Cross finish line → Receive result and rewards.
+Features: leaderboards, racing records, unlockable tracks, race settings, rivals and championships.
+________________________________________
+15. Play Store
+Workflow: Browse apps → Select application → View description → Install → App appears on home screen → Open or uninstall.
+Features: updates, installed applications, storage management and optional unlockable game utilities.
+________________________________________
+16. Settings
+Workflow: Open → Select setting category → Change preference → Apply → Save → Restore preferences after restarting.
+Features: brightness, wallpaper, sound, ringtone, notifications, display, privacy, storage and controls.
+Smartphone system-wide features
+•	Lock screen and PIN option.
+•	Home screen with movable app icons.
+•	Notification centre.
+•	Battery and charging indicator.
+•	App switcher.
+•	Recent apps.
+•	Searchable applications.
+•	Persistent settings.
+•	Notification sounds.
+•	Optional Do Not Disturb.
+•	Phone gallery.
+•	App storage management.
+All 16 applications must work. Do not create decorative app icons with empty screens.
+________________________________________
+4. Emergency and random world-event system
+This is one of the most important additions.
+The world must continue to produce events even when Tobi is exploring somewhere else.
+Event categories
+Building fires
+Robberies
+Wildlife emergencies
+Flooding
+Road accidents
+Infrastructure failures
+How the event system works
+1.	Event Manager checks the world's current conditions.
+2.	It selects an eligible event based on district, time, weather and active missions.
+3.	The event is spawned at a valid location.
+4.	NPCs near the event respond according to their roles.
+5.	Emergency services receive a dispatch.
+6.	News Manager receives the event.
+7.	Tobi receives a notification if appropriate.
+8.	Emergency 911 displays the incident.
+9.	GPS and Mission Trail can navigate to it.
+10.	The player can accept the mission.
+11.	The player resolves the situation.
+12.	Rewards, statistics and world-state changes are saved.
+Armed robbery missions
+The player is the hero, never the robber.
+Mission examples:
+•	Bank Under Threat.
+•	Oja Market Emergency.
+•	The Stolen Delivery.
+•	Protect the Village Shop.
+•	The Missing Trader.
+Gameplay includes non-lethal punches, kicks, evasive movement, safe restraint, police assistance and dramatic superhero knockback animations.
+Avoid graphic injuries. Civilians should have evacuation and protection systems.
+Fire rescue missions
+•	Detect a fire.
+•	Receive an emergency alert.
+•	Reach the location.
+•	Help evacuate NPCs.
+•	Assist emergency responders.
+•	Rescue stranded residents.
+•	Restore the affected building.
+•	Receive mission results.
+Wildlife missions
+Include lions, tigers, snakes and other appropriate animals as wildlife encounters.
+Mission examples:
+•	Lion Near the Village.
+•	Lost Tiger Rescue.
+•	Snake in the Schoolyard.
+•	Injured Wildlife at the Outpost.
+•	Missing Ranger.
+Animals should have species-specific movement, sounds, environmental behaviour and warning signals. The gameplay should focus on safe rescue, ranger assistance and protecting residents rather than graphic animal or civilian harm.
+Other random events
+•	Missing child search missions.
+•	Lost pet missions.
+•	Broken bridge.
+•	Missing supplies.
+•	Lost tourists.
+•	Community disputes.
+•	Water shortages.
+•	Power failures.
+•	Storm damage.
+•	Market emergencies.
+•	Forest rescue.
+•	Vehicle breakdown.
+•	Community celebrations.
+•	Unexpected racing invitations.
+Events must have unique IDs and states to prevent duplicate active incidents.
+________________________________________
+5. NPC intelligence, movement and voices
+This system must make the village feel populated and alive.
+NPC daily schedules
+Every NPC should have a routine.
+Time	Example behaviour
+5–7 AM	Wake up, prepare for the day
+7–9 AM	Travel to work or school
+9 AM–12 PM	Work, shop, study or farm
+12–2 PM	Lunch and conversations
+2–5 PM	Continue activities
+5–7 PM	Return home or socialize
+7–10 PM	Relax indoors
+10 PM onward	Sleep
+Schedules should be individual, not identical for everyone.
+Realistic NPC movement
+Implement:
+•	Pathfinding around obstacles.
+•	Navigation meshes.
+•	Natural walking speeds.
+•	Running when necessary.
+•	Smooth turning.
+•	Idle animations.
+•	Sitting and standing.
+•	Door interaction.
+•	Entering and leaving buildings.
+•	Crossing roads.
+•	Avoiding other NPCs.
+•	Carrying objects.
+•	Looking at nearby characters.
+•	Natural conversation positioning.
+•	Contextual reactions.
+NPCs must not walk through walls, furniture or other characters.
+NPC emotional behaviour
+NPCs should respond to:
+•	Seeing Tobi.
+•	Hearing an emergency.
+•	Seeing a fire.
+•	Hearing a loud environmental event.
+•	Meeting friends.
+•	Seeing wildlife.
+•	Winning a community event.
+•	Completing a mission.
+•	Receiving help from Tobi.
+Give NPCs distinct personalities, moods and social relationships.
+NPC voices
+Each named NPC needs an individual voice identity.
+Requirements:
+•	Different voice profiles.
+•	Individual dialogue libraries.
+•	Greetings.
+•	Casual conversations.
+•	Mission dialogue.
+•	Emergency reactions.
+•	Phone-call dialogue.
+•	Personal stories.
+•	Farewells.
+•	Dynamic responses.
+Support generated or recorded voice audio, subtitles and adjustable voice volume.
+Do not simply reuse the same audio clip for everyone.
+Greeting and Town Gossip
+When Tobi approaches an NPC:
+1.	An interaction prompt appears.
+2.	Player presses E.
+3.	A dialogue interface opens.
+4.	Player chooses Greeting, Talk, Ask About or Mission.
+5.	The NPC responds.
+6.	A gossip item may be unlocked.
+7.	Restoration points may be rewarded.
+8.	The discovery is saved in the Village Stories journal.
+NPC telephone directory
+Every named NPC should have:
+•	Unique name.
+•	Unique contact number.
+•	Occupation.
+•	Location.
+•	Personality.
+•	Voice identity.
+•	Contact status.
+•	Conversation history.
+•	Individual phone dialogue.
+Calling an NPC should initiate an actual in-game conversation. NPCs may be busy, unavailable or asleep depending on their schedule.
+________________________________________
+6. Flash Turbo, Flight and speed abilities
+Flash Turbo
+Existing feature must remain.
+•	Default turbo activation: T.
+•	HUD Turbo button.
+•	Adjustable maximum speed.
+•	Speed governor.
+•	Acceleration and deceleration.
+•	Speedometer in MPH.
+•	Motion blur.
+•	Lightning trail.
+•	Afterimages.
+•	Light streaks.
+•	Ground shockwave visual effects.
+•	Speed-based audio.
+•	Collision-aware movement.
+Speed governor
+Players can choose:
+•	500 MPH.
+•	1,000 MPH.
+•	2,000 MPH.
+•	2,500 MPH.
+•	Custom speed between available limits.
+The existing maximum should remain configurable rather than being permanently hardcoded.
+Flight Mode
+•	Toggle G.
+•	Space to ascend.
+•	Ctrl to descend.
+•	Mouse to steer camera.
+•	Smooth acceleration.
+•	Air movement.
+•	Flight animations.
+•	Landing.
+•	Flight stamina or energy where appropriate.
+•	Collision handling.
+Step Up Turbo Boost
+•	Additional 300 MPH.
+•	Separate HUD button.
+•	Activation animation.
+•	Visual energy burst.
+•	Temporary flight restriction for ten in-game hours.
+•	Countdown showing remaining restriction.
+•	Persistent state after saving.
+Speed Trail
+When turbo is enabled, activate:
+•	Cyan and gold light streaks.
+•	Animated particle trails.
+•	Translucent afterimages.
+•	Dynamic motion blur.
+•	Speed-responsive effects.
+•	Camera field-of-view adjustment.
+•	Ground effects.
+•	Sound effects.
+All visual effects must scale with actual movement speed.
+________________________________________
+7. Physical Speedster racing
+The racing system must be a real physical race, not an animation or leaderboard simulation.
+Racers
+•	Tobi.
+•	Sonic.
+•	The Flash.
+•	Reverse Flash.
+Use original game-compatible representations where licensed character models or assets are unavailable.
+Racing workflow
+1.	Tobi opens Speed Dome.
+2.	Selects a race.
+3.	Selects a track.
+4.	Selects difficulty.
+5.	AI competitors appear in the actual arena.
+6.	All competitors line up at the starting line.
+7.	Countdown begins.
+8.	Racers accelerate.
+9.	Players physically navigate the track.
+10.	AI competitors use actual movement and pathfinding.
+11.	Racers overtake one another.
+12.	Checkpoints track progress.
+13.	Finish line determines results.
+14.	Results screen shows positions and times.
+15.	Rewards and records are saved.
+Racing features
+•	Multiple tracks.
+•	Multiple laps.
+•	Obstacles.
+•	Turns and elevation changes.
+•	Speed zones.
+•	Checkpoints.
+•	Race timers.
+•	Position tracking.
+•	AI difficulty.
+•	Personal records.
+•	Race rewards.
+•	Championship progression.
+The original AI speed target is 3,000 MPH, with Tobi's normal target at 2,900 MPH and the existing Step Up boost at an additional 300 MPH.
+Use a specialized high-speed race simulation with continuous visible movement and reliable collision/checkpoint detection. Avoid ordinary physics tunnelling at extreme velocities.
+________________________________________
+8. Story Mode and the complete narrative
+The original seven missions and the three-chapter expansion must be retained.
+Chapter 1 — The Last Drop
+•	Tobi arrives in Aqualand.
+•	Meets the village elder.
+•	Discovers the broken water network.
+•	Investigates the riverbank.
+•	Repairs the first pipe.
+•	Restores the first water station.
+•	Discovers the forgotten underground network.
+Chapter 2 — Beneath the Surface
+•	Investigates old infrastructure.
+•	Finds grandfather's engineering notes.
+•	Repairs the treatment station.
+•	Calibrates the pumping system.
+•	Restores filtration.
+•	Solves advanced pipe and valve puzzles.
+•	Discovers the final reservoir's condition.
+Chapter 3 — A New Beginning
+•	Travels to the hilltop reservoir.
+•	Investigates its control system.
+•	Completes the final engineering challenges.
+•	Restores water distribution.
+•	Returns to the village.
+•	Watches Aqualand celebrate.
+Three endings
+Ending	Requirements
+Aqualand Restored	Excellent restoration performance
+A Fresh Start	Main system restored, some optional objectives unfinished
+The Work Continues	Main system operational, substantial improvements still needed
+Choices must affect NPC relationships, community conditions, restoration score and the ending.
+Existing community stories
+Preserve all these:
+•	Legacy of the Dry Well.
+•	The Elder's Hidden Grove.
+•	Marketplace Memories.
+•	The Disappearing Catch.
+•	The Forgotten Harvest.
+•	The Bell of Highland Ridge.
+The additional stories must have unique NPCs, dialogue, missions, discoveries and journal entries.
+________________________________________
+9. Mission system and mission guidance
+The player needs a complete mission interface.
+Mission categories
+•	Main story missions.
+•	Side missions.
+•	Emergency missions.
+•	Wildlife missions.
+•	Rescue missions.
+•	Racing missions.
+•	Community stories.
+•	Engineering missions.
+•	Exploration missions.
+•	Special events.
+Mission workflow
+1.	Mission becomes available.
+2.	Player receives an invitation or discovers it.
+3.	Mission description appears.
+4.	Player accepts or declines optional missions.
+5.	Objectives are added to the journal.
+6.	Map displays the location.
+7.	Mission Guide Trail activates.
+8.	Player completes objectives.
+9.	Mission Manager verifies completion.
+10.	Rewards are issued.
+11.	News or NPCs react when appropriate.
+12.	Mission history is saved.
+Mission Trail
+The existing V button must remain.
+It should show:
+•	Ground-level beacons.
+•	A target light pillar.
+•	Directional indicators.
+•	Distance.
+•	Destination marker.
+•	Optional route recalculation.
+•	Different markers for missions and emergencies.
+The trail should guide the player through actual navigable paths, not through buildings or obstacles.
+Journal
+Press J to open.
+Tabs:
+•	Main missions.
+•	Side missions.
+•	Village Stories.
+•	Emergency history.
+•	Discoveries.
+•	Completed objectives.
+•	Mission statistics.
+________________________________________
+10. Water restoration and engineering systems
+Preserve the original central gameplay.
+Water management
+Track:
+•	Total water supply.
+•	Reservoir capacity.
+•	Water collected.
+•	Water used.
+•	Water saved.
+•	Leakage.
+•	Water quality.
+•	Pump performance.
+•	Distribution.
+Five main engineering puzzles
+1.	Pipe Connection.
+2.	Valve Configuration.
+3.	Pump Calibration.
+4.	Water Filtration.
+5.	Reservoir Distribution.
+Tools
+•	Adjustable wrench.
+•	Repair kit.
+•	Flashlight.
+•	Water testing kit.
+•	Pressure gauge.
+•	Portable inspection device.
+Every tool must have a real gameplay function.
+Inventory
+Press Tab.
+Include:
+•	Item icons.
+•	Item descriptions.
+•	Quantities.
+•	Categories.
+•	Selection.
+•	Usage.
+•	Carrying limits.
+•	Collection notifications.
+________________________________________
+11. Animals and wildlife simulation
+Animals must be actual entities in the game world.
+Animals to include
+•	Lions.
+•	Tigers.
+•	Snakes.
+•	Elephants.
+•	Monkeys.
+•	Deer and antelopes.
+•	Birds.
+•	Fish.
+•	Crocodiles.
+•	Domestic goats.
+•	Cattle.
+•	Dogs.
+•	Cats.
+Animal behaviour
+•	Roaming.
+•	Sleeping.
+•	Eating.
+•	Drinking water.
+•	Resting.
+•	Reacting to sounds.
+•	Responding to weather.
+•	Moving through their habitats.
+•	Interacting with the environment.
+•	Reacting to nearby NPCs.
+•	Avoiding danger.
+Predator encounters should use warning signals, distance management, safe escape and ranger-assisted rescue. Do not make animals behave identically.
+Wildlife missions
+•	Locate a missing animal.
+•	Rescue an injured animal.
+•	Escort an animal to safety.
+•	Help a ranger.
+•	Repair an animal enclosure.
+•	Investigate an unusual wildlife sighting.
+•	Protect a habitat.
+________________________________________
+12. Combat and superhero rescue mechanics
+The game should have superhero-style action without graphic violence.
+Abilities
+•	Punch.
+•	Kick.
+•	Dodge.
+•	Block.
+•	Safe restraint.
+•	Super-speed movement.
+•	Carry and escort NPCs.
+•	Flight-assisted rescue.
+•	Non-lethal knockback.
+Animation requirements
+Create separate animations for:
+•	Idle combat stance.
+•	Punch.
+•	Kick.
+•	Dodge.
+•	Block.
+•	Impact reaction.
+•	Knockback.
+•	Recovery.
+•	Restraint.
+•	Rescue.
+•	Landing.
+Robbery mission interaction
+When a robbery begins:
+•	Robbers use appropriate NPC animations.
+•	Civilians react and seek safety.
+•	Police are dispatched.
+•	News reports the incident.
+•	Tobi can intervene.
+•	A successful response ends the event.
+•	Rewards and community reactions follow.
+Use non-graphic, non-lethal action. No realistic weapon-use tutorials or graphic injuries.
+________________________________________
+13. Buildings, transportation and exploration
+Enterable buildings
+Every major building needs:
+•	Door opening and closing.
+•	Interior scene.
+•	Collision.
+•	Lighting.
+•	Furniture.
+•	NPC navigation.
+•	Interactive objects.
+•	Audio ambience.
+•	Exit and re-entry.
+Transportation
+Add:
+•	Cars.
+•	Buses.
+•	Motorcycles.
+•	Bicycles.
+•	Boats.
+•	Emergency vehicles.
+Vehicles should support entering, exiting, steering, acceleration, braking, collision and appropriate NPC traffic behaviour.
+Fast travel
+Available through the regional map once locations are unlocked. Do not allow fast travel during incompatible active missions or racing events.
+________________________________________
+14. Day/night, weather and environment
+Day/night
+•	Sunrise.
+•	Morning.
+•	Afternoon.
+•	Sunset.
+•	Night.
+The lighting, shadows, sky and NPC schedules must change dynamically.
+Weather
+•	Clear.
+•	Cloudy.
+•	Light rain.
+•	Heavy rain.
+•	Morning mist.
+Weather must influence:
+•	Road appearance.
+•	Water levels.
+•	NPC clothing and movement where appropriate.
+•	Animal behaviour.
+•	Environmental audio.
+•	Visibility.
+•	Mission conditions.
+Environmental detail
+•	Moving tree branches.
+•	Animated grass.
+•	Birds.
+•	Insects.
+•	Water movement.
+•	Wind.
+•	Rain particles.
+•	Footprints where appropriate.
+•	Animated machinery.
+•	Working streetlights.
+•	Village ambience.
+________________________________________
+15. Police, fire and rescue services
+Create a functional emergency-services system.
+Police
+•	Patrol the districts.
+•	Receive dispatches.
+•	Respond to robbery events.
+•	Escort residents.
+•	Secure incident locations.
+•	Return to patrol after an event.
+Fire service
+•	Receive fire alerts.
+•	Travel to fires.
+•	Establish safe response areas.
+•	Assist evacuation.
+•	Resolve fire events.
+•	Support rebuilding.
+Wildlife rangers
+•	Patrol designated wildlife regions.
+•	Respond to animal emergencies.
+•	Guide residents away from dangerous encounters.
+•	Assist animal rescue.
+Medical responders
+•	Respond to accidents.
+•	Assist affected NPCs.
+•	Transport NPCs to clinics.
+•	Update incident status.
+All emergency teams should use actual world movement and visible response animations.
+________________________________________
+16. Restoration economy, achievements and progression
+Restoration points
+Award points for:
+•	Completing missions.
+•	Repairing infrastructure.
+•	Helping NPCs.
+•	Discovering stories.
+•	Completing rescue tasks.
+•	Protecting wildlife.
+•	Solving puzzles.
+•	Conserving water.
+Unlockables
+•	Tools.
+•	Backpacks.
+•	Cosmetic items.
+•	New districts.
+•	Racing tracks.
+•	Engineering notebook pages.
+•	Smartphone applications.
+•	Special missions.
+Achievements
+•	First Repair.
+•	Water Guardian.
+•	Puzzle Master.
+•	Explorer.
+•	Clean Water.
+•	Village Hero.
+•	Every Drop Counts.
+•	Wildlife Protector.
+•	Speed Champion.
+•	Emergency Hero.
+•	Aqualand Legend.
+Achievements must have real conditions and persist after restarting.
+________________________________________
+17. Complete user interface and controls
+Main menu
+•	Continue Story.
+•	New Story.
+•	Free Exploration.
+•	Challenge Mode.
+•	Settings.
+•	Credits.
+•	Exit Game.
+HUD
+•	Health/condition indicator where appropriate.
+•	Current mission.
+•	Objective tracker.
+•	Water supply.
+•	Stamina.
+•	Speedometer.
+•	Turbo button.
+•	Flight button.
+•	Step Up button.
+•	Mission Trail.
+•	Phone shortcut.
+•	Location name.
+•	Notifications.
+Controls
+Key	Function
+W/A/S/D	Movement
+Shift	Run
+R	Toggle run
+Space	Jump / ascend in flight
+Ctrl	Crouch / descend in flight
+E	Interact
+F	Flashlight
+T	Flash Turbo
+G	Flight
+V	Mission Trail
+P	Smartphone
+Tab	Inventory
+J	Journal
+M	Map
+Esc	Pause
+Mouse	Camera
+All controls must be remappable.
+________________________________________
+18. Audio, dialogue and cinematics
+Audio
+Use original or properly licensed audio.
+Include:
+•	Footsteps.
+•	Jumping.
+•	Landing.
+•	Running.
+•	Turbo.
+•	Flight.
+•	Lightning.
+•	NPC voices.
+•	Phone ringtones.
+•	Notifications.
+•	Animal sounds.
+•	Weather.
+•	Vehicles.
+•	Machinery.
+•	Music.
+Voice system
+Use individual NPC voice identities, not one repeated voice.
+Support subtitles, voice volume, dialogue history and contextual dialogue.
+Cinematics
+•	Opening arrival.
+•	Chapter introductions.
+•	Important discoveries.
+•	Major emergencies.
+•	Racing introductions.
+•	Mission transitions.
+•	Final restoration.
+•	Ending celebration.
+Allow players to skip cutscenes.
+________________________________________
+19. Save system and technical architecture
+Preserve the current save system and migrate older saves safely.
+Save:
+•	Story progression.
+•	Current location.
+•	Player abilities.
+•	Speed settings.
+•	Flight restriction timer.
+•	Inventory.
+•	NPC relationships.
+•	NPC story discoveries.
+•	Unlocked buildings.
+•	Completed missions.
+•	Event history.
+•	Racing records.
+•	Smartphone data.
+•	Installed apps.
+•	Settings.
+•	Achievements.
+•	World restoration state.
+Recommended modular architecture
+src/
+  core/
+    GameManager
+    WorldManager
+    EventManager
+    SaveManager
+    SettingsManager
+
+  player/
+    PlayerController
+    CameraController
+    TurboController
+    FlightController
+    CombatController
+
+  world/
+    DistrictManager
+    BuildingManager
+    WeatherManager
+    TimeManager
+    TransportationManager
+
+  npc/
+    NPCManager
+    NPCMovement
+    NPCSchedule
+    NPCDialogue
+    NPCVoice
+    NPCRelationship
+
+  phone/
+    SmartphoneManager
+    AppManager
+    NotificationManager
+    PhoneCallManager
+    ContactManager
+    NewsManager
+    EmergencyManager
+    StrikeControlManager
+    GPSManager
+
+  missions/
+    MissionManager
+    StoryManager
+    MissionTrail
+    JournalManager
+
+  events/
+    RobberyEvents
+    FireEvents
+    WildlifeEvents
+    FloodEvents
+    AccidentEvents
+
+  racing/
+    RaceManager
+    SpeedDome
+    RacerAI
+    CheckpointManager
+    RaceResults
+
+  water/
+    WaterManager
+    PipeSystem
+    PumpSystem
+    FiltrationSystem
+
+  wildlife/
+    AnimalManager
+    AnimalAI
+    WildlifeRescue
+
+  ui/
+    MainMenu
+    HUD
+    SmartphoneUI
+    EmergencyUI
+    DialogueUI
+    InventoryUI
+    MapUI
+
+  audio/
+    AudioManager
+    VoiceManager
+    MusicManager
+These are logical modules, not permission to create dozens of disconnected systems. Use shared data, events and clear interfaces.
+20. Development phases and implementation order
+Gemini must not attempt to add everything in one rushed operation.
+1.	Phase 1 — Audit and preserve
+Inspect the existing source code, identify broken features, understand the current architecture, back up the project and preserve existing save files.
+2.	Phase 2 — Smartphone repair
+Fix all 16 apps, phone navigation, notifications, calls, event integration, GPS and Strike Control.
+3.	Phase 3 — Living NPCs
+Implement realistic movement, daily schedules, individual personalities, voices, greetings, dialogue and telephone conversations.
+4.	Phase 4 — Open-world expansion
+Build the three new communities, additional buildings, interiors, transportation and environmental details.
+5.	Phase 5 — Events and emergency services
+Implement robberies, fires, wildlife incidents, accidents, flooding, emergency dispatch and rescue missions.
+6.	Phase 6 — Superhero systems
+Polish Flash Turbo, flight, speed trails, Step Up and non-lethal combat animations.
+7.	Phase 7 — Physical racing
+Build actual Speed Dome races with physical AI opponents, tracks, checkpoints and championships.
+8.	Phase 8 — Story and missions
+Integrate the complete story, community stories, new side quests, mission guidance and multiple endings.
+9.	Phase 9 — Polish
+Improve graphics, sound, animations, performance, accessibility and user experience.
+10.	Phase 10 — Testing and release
+Test every major feature, repair bugs, verify save compatibility and prepare the playable build.
+21. Mandatory quality assurance
+Gemini must actually test the following:
+Development acceptance checklist (/ verified)
+[Reset checklist]
+22. Final instructions to Gemini
+:::writing{variant="document" id="82417"}
+# FINAL DEVELOPMENT DIRECTIVE
+
+You are continuing an existing game, not starting a new one.
+
+The existing SAVE THE LAST DROP project already contains substantial gameplay. Your first responsibility is to inspect the actual project and understand what is implemented.
+
+IMPORTANT RULES:
+
+1. Do not delete existing working features.
+2. Do not replace the existing game engine.
+3. Do not reset the player's save data.
+4. Do not create duplicate systems.
+5. Do not create buttons that do nothing.
+6. Do not pretend that a feature has been implemented when it has not.
+7. Do not replace functional gameplay with static screenshots or decorative interfaces.
+8. Keep all 13 communities and their stories connected.
+9. Keep all 16 smartphone applications.
+10. Connect NPCs, missions, emergencies, news, maps and events through shared game systems.
+11. Preserve Flash Turbo, Flight Mode, Step Up and speed customization.
+12. Make the speedster races physically playable.
+13. Make NPCs behave like real inhabitants of the world.
+14. Give named NPCs distinct voices and individual dialogue.
+15. Make important buildings enterable.
+16. Keep environmental disaster simulations non-lethal and avoid graphic civilian harm.
+17. Optimize for browser performance and ordinary desktop computers.
+18. Test each feature before declaring it finished.
+
+For every feature, explain:
+- What it does.
+- How the player activates it.
+- Its complete gameplay workflow.
+- Which systems it communicates with.
+- What happens when it succeeds or fails.
+- How its state is saved.
+- How it was tested.
+
+Do not attempt to implement all systems in one enormous code change.
+
+First inspect the existing project and produce a detailed implementation audit identifying:
+- Working features.
+- Partially working features.
+- Broken features.
+- Missing features.
+- Existing code that can be reused.
+- Potential compatibility problems.
+
+Then begin implementation in the development phases specified above.
+
+Deliver the actual updated playable game, not merely a development plan.
+
+FINAL VISION:
+
+SAVE THE LAST DROP should feel like a huge living superhero adventure game. Aqualand should feel like a real place where people have homes, jobs, relationships, stories, emergencies and daily routines.
+
+Tobi should be able to explore, fly, race, rescue, communicate, investigate, help communities and experience an evolving world.
+
+Every feature must have a genuine gameplay purpose.
+
+The world should feel alive even when the player is not looking at it.
+
+SAVE THE LAST DROP.
+
+Every drop matters. Protect our water. Protect our future.
+:::
+
+IMPLEMENT TIME MANIPULATION — SAVE THE LAST DROP
+Add two fully functional superhero abilities to Tobi's existing game: TIME STOP and REVERSE TIME.
+IMPORTANT: First inspect the existing game architecture. Preserve all current features, missions, saved progress, smartphone apps, controls and world systems. Do not rebuild the game unnecessarily.
+1. TIME STOP
+•	Keyboard shortcut: i.
+•	Freeze the simulation of NPCs, wildlife, vehicles, moving environmental objects and other supported world animations.
+•	Tobi remains controllable.
+•	Display a cinematic blue temporal energy effect around Tobi.
+•	Add a visible countdown.
+•	Initial duration: 10 seconds.
+•	Resume all frozen systems smoothly when the ability ends.
+•	Do not freeze the interface, ability timer or input system.
+2. REVERSE TIME
+•	Keyboard shortcut: O.
+•	Record snapshots of reversible world states.
+•	Rewind up to the previous 8 seconds.
+•	Restore NPC positions, vehicle positions, object transformations and supported puzzle states.
+•	Display golden and cyan rewind trails.
+•	Reverse animations and add a cinematic rewind sound.
+•	Keep the player responsive and prevent invalid teleportation or physics glitches.
+3. TIME SYSTEM ARCHITECTURE
+Create a centralized Time Manipulation Manager.
+Requirements:
+•	Separate real-world time from game simulation time.
+•	Use a controlled simulation clock.
+•	Record snapshots at a consistent interval.
+•	Limit memory usage with a rolling history buffer.
+•	Handle NPCs and vehicles that enter or leave the world.
+•	Prevent duplicate event execution during rewind.
+•	Ensure cooldown timers continue while time is stopped.
+•	Do not rewind permanent achievements, purchases, completed missions or save files.
+•	Protect the game from physics and collision errors.
+4. VISUAL EFFECTS
+TIME STOP:
+•	Blue temporal energy ring.
+•	Suspended particles.
+•	Subtle screen distortion.
+•	Frozen-world visual effect.
+REVERSE TIME:
+•	Golden and cyan energy trails.
+•	Reverse particle movement.
+•	Temporal screen transition.
+•	Brief rewind HUD animation.
+5. HUD
+Add two ability indicators:
+•	TIME STOP — T
+•	REVERSE TIME — R
+Show duration, cooldown and ability status.
+6. TESTING
+Test both powers in every district, during missions, races, NPC conversations, wildlife encounters and emergency events.
+Do not claim completion until both abilities work in the actual game. Report which systems support rewind and which are intentionally excluded.
+Keep performance smooth on lower-end computers. Do not sacrifice existing game features.
+SAVE THE LAST DROP — STRIKE CONTROL: CATASTROPHIC EVENT
+Visual and gameplay effects
+•	A large fictional energy impact creates a dramatic flash and expanding dust wave.
+•	Buildings, roads, fences and trees in the affected game area show visible damage.
+•	Approximately 45% of the selected fictional village area can receive environmental damage as a gameplay setting, not a real-world blast calculation.
+•	The affected area can be represented by a large configurable visual zone.
+•	NPCs evacuate, emergency responders arrive, and rescue missions begin.
+•	No graphic injuries or depictions of people being killed.
+•	Tobi can help restore damaged infrastructure afterward.
+Lightweight animation requirements
+•	Use low-cost particle effects.
+•	Reuse particle objects instead of constantly creating new ones.
+•	Use Level of Detail (LOD) for distant buildings.
+•	Use baked textures for distant damage.
+•	Limit active smoke and dust particles.
+•	Use a simplified distant destruction animation.
+•	Avoid expensive real-time physics simulations.
+•	Include Low, Medium and High visual settings.
+Gemini implementation prompt
+Add a fictional catastrophic environmental disaster event to SAVE THE LAST DROP.
+The event must be cinematic, visually impressive and lightweight.
+1.	Create a fictional energy-impact sequence.
+2.	Show a dramatic flash, expanding dust effect and environmental screen effects.
+3.	Allow approximately 65% of a selected fictional village's environment to become damaged as a gameplay setting.
+4.	Use visual damage states for buildings, roads, vegetation and infrastructure.
+5.	Show a large affected-area boundary as a fictional gameplay visualization, without modeling real-world nuclear blast physics or destruction radii.
+6.	NPCs must evacuate safely before the event and emergency responders must arrive afterward.
+7.	Add rescue, rebuilding and water-restoration missions.
+8.	Do not depict people being killed or show graphic injuries.
+9.	Optimize all effects for low-end computers using object pooling, LOD, baked textures, limited particles and simplified physics.
+10.	Add Low, Medium and High graphics settings.
+11.	Preserve existing missions, smartphone features, save systems and Time Manipulation abilities.
+12.	Test the event for performance and verify that the world can recover through rebuilding missions.
+Do not claim the feature is complete until it has been implemented and tested.
+
+SAVE THE LAST DROP — ULTIMATE SPEEDSTER CHAMPIONSHIP
+Upgrade the existing Speed Dome into a complete, highly polished superhero racing system.
+This must feel like a professional 3D racing game, not a collection of characters moving around a track.
+IMPORTANT:
+•	Inspect the existing Three.js/TypeScript project before editing.
+•	Preserve the existing Tobi character, Flash Turbo, Flight Mode, Speed Dome, save system and all existing missions.
+•	Integrate the new racing system into the current architecture.
+•	Do not create fake buttons or placeholder racing mechanics.
+•	Do not claim features work until they have been tested.
+1. COMPETITORS
+The player controls Tobi.
+Create seven AI competitors:
+1.	Sonic
+2.	Flash
+3.	Reverse Flash
+4.	Superman
+5.	Quicksilver
+6.	Dash from The Incredibles
+7.	Makkari from Eternals
+Each character must have:
+•	A distinct appearance.
+•	Unique running animations.
+•	Individual acceleration and handling characteristics.
+•	Different running poses.
+•	Unique speed trails.
+•	Individual race personalities.
+•	Different AI racing strategies.
+•	Unique victory and defeat animations.
+Use appropriately licensed assets where available. If character assets are unavailable, create original compatible placeholders rather than pretending accurate character models exist.
+2. ADVANCED HUMAN MOVEMENT SYSTEM
+This is a top priority.
+Build a proper character animation system supporting:
+•	Full skeletal body articulation.
+•	Shoulder and elbow rotation.
+•	Wrist movement.
+•	Hip and knee articulation.
+•	Ankle and foot articulation.
+•	Natural spine movement.
+•	Head and neck movement.
+•	Coordinated arm and leg motion.
+•	Correct foot-to-ground contact.
+•	Natural center-of-mass movement.
+•	Body leaning while accelerating and turning.
+Create animation states:
+•	Idle.
+•	Walk.
+•	Jog.
+•	Sprint.
+•	Maximum-speed sprint.
+•	Acceleration.
+•	Deceleration.
+•	Sharp turn.
+•	Gentle turn.
+•	Jump.
+•	Midair movement.
+•	Landing.
+•	Stumble.
+•	Recovery.
+•	Victory.
+•	Defeat.
+Blend animations smoothly.
+Avoid:
+•	Sliding feet.
+•	Stiff arms.
+•	Frozen joints.
+•	Floating characters.
+•	Sudden animation snapping.
+•	Characters running in place.
+•	Incorrect movement direction.
+If the project uses skeletal models, use proper animation clips and blending. If compatible models are unavailable, build procedural movement with coordinated joints and validate the results visually.
+3. CHARACTER-SPECIFIC RUNNING
+TOBI:
+•	Athletic superhero running style.
+•	Cyan and gold energy trails.
+•	Strong forward acceleration.
+SONIC:
+•	Fast forward-leaning running style.
+•	Blue energy streaks.
+•	Signature rolling movement where appropriate.
+FLASH:
+•	Powerful athletic sprint.
+•	Red lightning effects.
+•	Distinctive arm and leg movement.
+REVERSE FLASH:
+•	Aggressive sprinting posture.
+•	Yellow lightning effects.
+•	Distinctive acceleration animation.
+SUPERMAN:
+•	Powerful running animation.
+•	Optional flight-assisted racing mode.
+•	Natural transitions between running and flight.
+QUICKSILVER:
+•	Smooth, fluid sprint.
+•	Strong motion effects.
+•	Unique running rhythm.
+DASH:
+•	Energetic sprinting style.
+•	Agile movement and quick turns.
+MAKKARI:
+•	Fluid, precise speedster animation.
+•	Elegant high-speed movement.
+Do not use one generic running animation for every competitor.
+4. REAL RACING PHYSICS
+Implement:
+•	Acceleration curves.
+•	Maximum speed limits.
+•	Deceleration.
+•	Momentum.
+•	Turning resistance.
+•	Ground friction.
+•	Jump physics.
+•	Landing detection.
+•	Collision detection.
+•	Track boundaries.
+•	Checkpoints.
+•	Lap tracking.
+Speed must affect movement, animation, camera response and visual effects consistently.
+Characters must actually move through the world. Do not simulate racing by simply changing a progress bar.
+5. AI RACING OPPONENTS
+Each competitor needs an intelligent racing controller.
+AI should:
+•	Follow track paths.
+•	Choose racing lines.
+•	Accelerate and brake intelligently.
+•	Navigate turns.
+•	Avoid obstacles.
+•	Recover after mistakes.
+•	React to other competitors.
+•	Attempt overtakes.
+•	Defend their position.
+•	Use their individual abilities.
+•	Make occasional realistic mistakes.
+Give every opponent different difficulty and personality.
+AI must not teleport to the finish line or unfairly change positions.
+6. RACE TYPES
+Implement:
+A. Championship Race
+•	Multiple races.
+•	Accumulated points.
+•	Championship standings.
+•	Final winner ceremony.
+B. City Sprint
+•	Race through Aqualand.
+•	Multiple routes.
+•	Checkpoints.
+•	Urban obstacles.
+C. Circuit Race
+•	Multiple laps.
+•	Track boundaries.
+•	Lap timing.
+D. Time Trial
+•	Personal best records.
+•	Ghost racer.
+•	Best-time leaderboard.
+E. Elimination Race
+•	Last-place competitor is eliminated at defined intervals.
+F. Head-to-Head Duel
+•	One-on-one races.
+G. Team Relay
+•	Team competitions with baton handovers.
+H. Battle Spectrum
+•	.User races but use abilities during the race.
+H. Speed Survival
+•	Navigate increasingly challenging track sections.
+7. STARTING SEQUENCE
+Create a cinematic pre-race sequence.
+•	Camera introduces the stadium.
+•	Each competitor takes their starting position.
+•	Show their name and character portrait.
+•	Show individual starting poses.
+•	Start countdown: 3, 2, 1, GO!
+•	Play stadium sound effects.
+•	Camera transitions into gameplay.
+8. CAMERA SYSTEM
+Create a professional racing camera.
+Requirements:
+•	Smooth third-person follow camera.
+•	Dynamic field of view based on speed.
+•	Camera shake kept subtle.
+•	Smooth turning response.
+•	High-speed motion effects.
+•	Optional cinematic replay camera.
+•	Finish-line camera.
+•	Camera must never become disorienting.
+9. SPEED EFFECTS
+Create distinct effects for each competitor.
+Include:
+•	Character-specific trails.
+•	Particle streaks.
+•	Ground dust.
+•	Energy effects.
+•	Speed distortion.
+•	Footstep effects.
+•	Subtle shockwave effects.
+•	Acceleration effects.
+•	Deceleration effects.
+Do not overload the screen with particles.
+10. TRACK DESIGN
+Create multiple professional race environments:
+•	Speed Dome Championship Arena.
+•	Aqualand City Circuit.
+•	Riverbank Sprint.
+•	Forest Speedway.
+•	Mountain Racing Route.
+•	Futuristic Neon Track.
+Every track must have:
+•	Start and finish lines.
+•	Checkpoints.
+•	Track boundaries.
+•	Spectator areas where appropriate.
+•	Lighting.
+•	Obstacles.
+•	Navigation markers.
+•	Proper collision surfaces.
+11. RACE HUD
+Display:
+•	Current position.
+•	Competitor names.
+•	Current speed.
+•	Lap number.
+•	Checkpoint progress.
+•	Race timer.
+•	Distance remaining.
+•	Ability cooldowns.
+•	Race standings.
+Create a clean professional racing interface.
+12. FINISHING SEQUENCE
+When the player finishes:
+•	Slow the camera into a cinematic view.
+•	Show the finishing order.
+•	Display individual race times.
+•	Show the winner celebration.
+•	Show the podium.
+•	Award XP and championship points.
+•	Save race records.
+13. PERFORMANCE
+The game must remain playable on lower-end computers.
+Use:
+•	Animation blending efficiently.
+•	Object pooling.
+•	Particle limits.
+•	Level of Detail.
+•	Efficient collision checks.
+•	Reusable track assets.
+•	Optimized lighting.
+•	Distance-based visual effects.
+Provide Low, Medium and High graphics settings.
+14. TESTING AND ACCEPTANCE
+Test:
+•	All eight racers.
+•	Every running animation.
+•	Acceleration and deceleration.
+•	Turning and jumping.
+•	Collision handling.
+•	All race modes.
+•	AI overtaking.
+•	Finish-line detection.
+•	Race records and saving.
+•	Performance with all eight competitors active.
+The feature is not complete until the characters visibly run with convincing body mechanics, the AI competes properly and the race can be completed from start to finish.
+First audit the current implementation, then build this in phases without breaking existing features.
+
+
+For Battle Spectrum Race Type use this as the design:
+ . The competitors
+Tobi is the playable character. Seven AI speedsters compete against him.
+Sonic — The Agile Racer
+Signature: Spin Dash
+A highly agile competitor who excels at sharp turns and quick acceleration.
+Flash — The Speed Champion
+Signature: Lightning Burst
+Excels at straight-line acceleration and sustained speed.
+]
+Reverse Flash — The Rival
+Signature: Temporal Glitch
+Specializes in disrupting a nearby competitor's momentum briefly.
+Superman — The Powerhouse
+Signature: Flight Burst
+Uses a short controlled flight-assisted boost.
+Quicksilver — The Reflex Racer
+Signature: Rapid Reflex
+Excels at obstacle avoidance and rapid lane changes. 
+Dash — The Quickstep
+Signature: Quickstep
+Gains short bursts of acceleration after successful manoeuvres.
+Makkari — The Precision Runner
+Signature: Sonic Sprint
+Excels at maintaining momentum and smooth cornering.
+These are proposed gameplay interpretations of the characters, not claims about their official abilities.
+2. Tobi's ability system
+Tobi gets a set of racing abilities that connect with his existing superhero powers.
+Turbo Burst
+Rapidly increases acceleration for a short period.
+Offensive racing advantage 
+Energy Shield
+Protects Tobi from one temporary rival disruption.
+Time Stop
+Briefly slows the race environment for a tactical opportunity. Race controls and timers remain responsive.
+Reverse Time
+Rewinds Tobi's recent racing movement by a limited amount. It cannot rewind race results or permanently alter competitor progress.
+Phase Dash
+Briefly phases through eligible racing obstacles.
+3. Light rival interactions
+This is where battle racing becomes interesting.
+Interaction	Gameplay effect
+Energy Pulse	Briefly reduces a rival's acceleration
+Speed Disruption	Temporarily reduces momentum
+Energy Shield	Blocks one disruption
+Quick Dodge	Avoids incoming abilities
+Counter Burst	Restores some lost momentum
+Rival Drafting	Gains a small speed advantage behind another racer
+Rules:
+•	No graphic combat.
+•	No punches, weapons or serious injuries.
+•	No permanent damage to competitors.
+•	No unavoidable attacks.
+•	Every disruption has a short duration and cooldown.
+•	Skilled players can dodge or counter abilities.
+4. Race modes
+1. Championship Mode
+Multiple races, points, rankings, unlocks and a final championship.
+2. City Battle Sprint
+Race through Aqualand with shortcuts, obstacles and rival interactions.
+
+3. Circuit Battle
+Multiple laps with checkpoints and tactical ability usage.
+4. Head-to-Head Duel
+Tobi races one selected competitor.
+5. Speed Survival
+Race through progressively harder obstacle sections. 
+6. Team Relay
+Two teams compete with coordinated ability timing.
+Also include Time Trial and Elimination modes.
+5. Racing tracks
+Track	Special feature
+Speed Dome	Professional racing stadium
+Aqualand City	Roads, bridges and city turns
+Riverbank Sprint	Water-side track and winding roads
+Forest Speedway	Natural obstacles
+Mountain Rush	Steep climbs and descents
+Neon Velocity	Futuristic illuminated circuit
+Each track needs multiple routes, checkpoints, collision boundaries, spectator areas and a proper finish line.
+6. Racing animation and movement
+This is a priority above almost everything else.
+The game should have:
+•	Fully articulated character skeletons.
+•	Natural shoulder, elbow, wrist, hip, knee and ankle motion.
+•	Foot placement that matches ground contact.
+•	Smooth acceleration and deceleration.
+•	Different running cycles for every character.
+•	Natural body leaning during turns.
+•	Jump, landing, stumble and recovery animations.
+•	Distinctive victory celebrations.
+•	Proper transitions between walking, jogging and sprinting.
+•	Accurate animation speed matching actual character velocity.
+The camera should dynamically follow Tobi, with controlled field-of-view changes, subtle camera shake and cinematic finish-line views.
+7. Race HUD
+Display:
+•	Current race position.
+•	Current speed.
+•	Race timer.
+•	Lap and checkpoint progress.
+•	Distance to finish.
+•	Nearby competitors.
+•	Ability cooldowns.
+•	Energy meter.
+•	Mini-map.
+•	Current race standings.
+8. Progression and rewards
+Players earn:
+•	Speed XP.
+•	Championship points.
+•	New race tracks.
+•	Character skins where available.
+•	Tobi suit variations.
+•	New energy trails.
+•	Victory animations.
+•	New ability upgrades.
+•	Racing achievements.
+Do not sell pay-to-win advantages.
+9. Technical architecture
+The existing project is Three.js and TypeScript, so keep it that way unless the current project has changed.
+Suggested modules:
+src/
+  racing/
+    RaceManager.ts
+    RaceState.ts
+    RaceRules.ts
+    TrackManager.ts
+    CheckpointManager.ts
+    LapManager.ts
+    RaceResults.ts
+
+    characters/
+      RacerController.ts
+      RacerAnimation.ts
+      RacerPhysics.ts
+      RacerAbilities.ts
+
+    ai/
+      RacerAI.ts
+      RacingLine.ts
+      OvertakeSystem.ts
+      DifficultyManager.ts
+
+    abilities/
+      AbilityManager.ts
+      TurboBurst.ts
+      EnergyShield.ts
+      TimeStop.ts
+      ReverseTime.ts
+      PhaseDash.ts
+      EnergyPulse.ts
+
+    camera/
+      RacingCamera.ts
+      ReplayCamera.ts
+
+    ui/
+      RacingHUD.ts
+      RaceCountdown.ts
+      RaceLeaderboard.ts
+      PodiumScreen.ts
+The architecture must use the existing project conventions rather than creating duplicate systems.
+10. Copy this master implementation prompt into Gemini
+MASTER IMPLEMENTATION: SPEEDSTER SHOWDOWN — BATTLE RACING
+SAVE THE LAST DROP
+Upgrade the existing Speed Dome into a complete, professional superhero battle-racing experience.
+The game must combine realistic 3D running animation, responsive racing physics, intelligent competitors, racing abilities, light rival interactions, multiple game modes, championship progression and cinematic presentation.
+This is a racing game first. It is not a fighting game.
+IMPORTANT PROJECT RULES:
+1.	Inspect the existing project before editing.
+2.	The current project is believed to use Three.js and TypeScript. Verify this.
+3.	Preserve the existing world, Tobi character, Flash Turbo, Flight Mode, Time Stop, Reverse Time, missions, smartphone, save system and all existing features.
+4.	Do not delete working systems to simplify implementation.
+5.	Do not create buttons that do nothing.
+6.	Do not simulate race progress with a fake progress bar.
+7.	All competitors must actually move through the track.
+8.	Do not claim features are complete without testing them.
+A. COMPETITORS
+Playable racer:
+•	Tobi.
+Seven AI racers:
+•	Sonic.
+•	Flash.
+•	Reverse Flash.
+•	Superman.
+•	Quicksilver.
+•	Dash.
+•	Makkari.
+Every competitor must have:
+•	Individual character appearance.
+•	Appropriate skeletal model and animations.
+•	Unique running cycle.
+•	Unique acceleration and handling.
+•	Individual speed effects.
+•	Signature racing ability.
+•	AI racing personality.
+•	Victory and defeat animations.
+Use licensed or user-provided character assets where available. If unavailable, use clearly identified original placeholder models. Do not claim placeholder models are accurate finished character models.
+B. ADVANCED RUNNING ANIMATION
+Prioritize convincing movement.
+Implement:
+•	Skeletal animation.
+•	Full body joint articulation.
+•	Natural arm swing.
+•	Coordinated leg movement.
+•	Correct foot-ground contact.
+•	Spine and shoulder movement.
+•	Natural head movement.
+•	Running cycle synchronization with actual velocity.
+•	Animation blending.
+•	Smooth acceleration and deceleration transitions.
+•	Turning lean.
+•	Jumping and landing.
+•	Stumbling and recovery.
+•	Victory animations.
+No sliding feet, floating, stiff joints, running in place or abrupt animation transitions.
+Each competitor must have a recognizably different running style.
+C. RACING PHYSICS
+Implement real:
+•	Acceleration.
+•	Velocity.
+•	Momentum.
+•	Braking.
+•	Steering.
+•	Turning resistance.
+•	Ground friction.
+•	Jumping.
+•	Landing.
+•	Collision.
+•	Track boundaries.
+•	Checkpoint detection.
+•	Lap tracking.
+Make the movement responsive and predictable.
+Avoid instant maximum-speed changes. Use smooth acceleration curves.
+D. ABILITY SYSTEM
+TOBI:
+1.	Turbo Burst.
+2.	Energy Shield.
+3.	Time Stop.
+4.	Reverse Time.
+5.	Phase Dash.
+RIVALS:
+•	Sonic: Spin Dash.
+•	Flash: Lightning Burst.
+•	Reverse Flash: Temporal Glitch.
+•	Superman: Flight Burst.
+•	Quicksilver: Rapid Reflex.
+•	Dash: Quickstep.
+•	Makkari: Sonic Sprint.
+All abilities must be balanced with:
+•	Duration.
+•	Cooldown.
+•	Energy consumption.
+•	Activation feedback.
+•	Visual effects.
+•	Audio effects.
+•	Counterplay.
+E. LIGHT RIVAL INTERACTIONS
+Implement:
+•	Energy Pulse.
+•	Temporary Speed Disruption.
+•	Energy Shield.
+•	Quick Dodge.
+•	Counter Burst.
+•	Rival Drafting.
+Interactions must be brief and tactical.
+Do not implement graphic combat, serious injury or permanent damage.
+Every disruption must be avoidable or counterable.
+F. TIME MANIPULATION IN RACES
+Integrate existing Time Stop and Reverse Time with the race manager.
+Time Stop:
+•	Briefly slows the race environment.
+•	Keeps player controls, race HUD and timers responsive.
+•	Does not permanently freeze race progress.
+•	Does not create unfair AI behaviour.
+Reverse Time:
+•	Rewinds Tobi's recent movement over a limited window.
+•	Does not rewind race results, championship standings or permanent progress.
+•	Must restore a valid racing position.
+•	Must avoid checkpoint and lap-count duplication.
+G. GAME MODES
+Implement:
+1.	Championship.
+2.	City Battle Sprint.
+3.	Circuit Battle.
+4.	Head-to-Head Duel.
+5.	Speed Survival.
+6.	Team Relay.
+7.	Time Trial.
+8.	Elimination.
+Every mode must have a complete start-to-finish gameplay loop.
+H. TRACKS
+Create:
+•	Speed Dome.
+•	Aqualand City.
+•	Riverbank Sprint.
+•	Forest Speedway.
+•	Mountain Rush.
+•	Neon Velocity.
+Every track must have:
+•	Start line.
+•	Finish line.
+•	Checkpoints.
+•	Collision boundaries.
+•	Proper track geometry.
+•	Multiple routes where appropriate.
+•	Obstacles.
+•	Spectator areas.
+•	Navigation markers.
+•	Lighting and environmental detail.
+I. INTELLIGENT AI
+Build AI opponents that:
+•	Follow racing lines.
+•	Choose efficient routes.
+•	Accelerate and brake.
+•	Navigate turns.
+•	Avoid obstacles.
+•	Overtake.
+•	Defend their positions.
+•	Use abilities strategically.
+•	React to player actions.
+•	Recover after mistakes.
+Avoid teleportation, unfair speed boosts and scripted victories.
+J. CINEMATIC RACE PRESENTATION
+Create:
+•	Stadium introduction.
+•	Competitor introductions.
+•	Starting positions.
+•	Countdown.
+•	Starting animations.
+•	Dynamic racing camera.
+•	Speed-based field of view.
+•	Ability effects.
+•	Race commentary or stadium announcements.
+•	Finish-line camera.
+•	Race results.
+•	Winner celebration.
+•	Podium ceremony.
+K. RACE HUD
+Display:
+•	Current position.
+•	Current speed.
+•	Race timer.
+•	Lap.
+•	Checkpoint progress.
+•	Distance remaining.
+•	Competitor standings.
+•	Ability indicators.
+•	Cooldowns.
+•	Energy meter.
+•	Mini-map.
+L. PROGRESSION
+Implement:
+•	Championship points.
+•	XP.
+•	Unlockable tracks.
+•	Racing achievements.
+•	New visual trails.
+•	Tobi suit cosmetics.
+•	New victory animations.
+•	Ability upgrades.
+•	Personal best records.
+Keep competitive advantages balanced.
+M. PERFORMANCE
+Optimize for lower-end computers.
+Use:
+•	Object pooling.
+•	Animation optimization.
+•	Particle limits.
+•	Level of Detail.
+•	Efficient collision checks.
+•	Reusable track assets.
+•	Efficient lighting.
+•	Distance-based visual effects.
+•	Graphics settings.
+Test Low, Medium and High settings.
+N. DEVELOPMENT PHASES
+Phase 1: Audit the current Speed Dome and existing character movement.
+Phase 2: Build the racing physics and character animation foundations.
+Phase 3: Implement the racer controllers and seven AI competitors.
+Phase 4: Build the track and checkpoint systems.
+Phase 5: Implement abilities and light rival interactions.
+Phase 6: Implement race modes and championship progression.
+Phase 7: Build the HUD, cameras, effects and cinematic presentation.
+Phase 8: Add save integration, achievements and progression.
+Phase 9: Run complete gameplay and performance tests.
+O. FINAL ACCEPTANCE TESTS
+Do not mark this project complete until:
+•	All eight racers can participate in a race.
+•	Their movements look natural.
+•	Running animations match movement speed.
+•	Every racer has an identifiable style.
+•	AI can complete full tracks.
+•	AI can overtake and defend positions.
+•	Abilities work.
+•	Defensive counters work.
+•	Race modes can be completed.
+•	Checkpoints and laps are accurate.
+•	The finish line works.
+•	Results are saved.
+•	Existing game features remain functional.
+•	Performance is acceptable on lower-end computers.
+Begin by auditing the existing project. Report the current state, identify missing systems and implement one phase at a time. Never report a feature as complete merely because code was generated.
+
+AQUALAND LIVE WORLD EVENT SYSTEM
+Firefighting Simulator – The Squad
+மீட்புப் பணிகள் தீவிரம் - 24,000க்கும் மேற்பட்ட பாதுகாப்பு படையினர் ஈடுபாடு | தமிழன்
+Todos los juegos de Emergency y cuáles son los mejores - Saga completa
+13
+1. Types of world events
+I'd divide events into seven categories.
+Play Firefighting Simulator - The Squad | Xbox Cloud Gaming on  Xbox.com
+Emergency events
+•	Building fires
+•	Road accidents
+•	Flooding
+•	Power outages
+•	Damaged bridges
+•	Water pipe bursts
+The Precinct Review: A sandbox cop game that shines in patrols but stalls in story
+Security events
+•	Shop robberies
+•	Suspicious activity
+•	Lost property
+•	Missing-person searches
+•	Police assistance requests
+Omens Studios: Animation, YouTube, Roblox
+Wildlife events
+•	Lost animals
+•	Animals near roads
+•	Wildlife trapped in damaged areas
+•	Ranger rescue requests
+•	Wildlife observation discoveries
+“The World Is at Greater Flood Risk Than What We Realized” – Shocking Extent of Human Impact on Global Floodplains Revealed
+Weather events
+•	Heavy rainfall
+•	Thunderstorms
+•	Strong winds
+•	Local flooding
+•	Fallen trees
+•	Temporary road closures
+Social Quest Club - Summer Engine
+Community events
+•	Village festivals
+•	Market days
+•	School competitions
+•	Football tournaments
+•	Community celebrations
+•	Charity events
+Neyyah Screenshots Galerie - Adventure Corner
+Infrastructure events
+•	Water treatment failures
+•	Pump breakdowns
+•	Damaged pipelines
+•	Broken streetlights
+•	Windmill failures
+•	Communication outages
+Beginner tips and tricks for Marvel Rivals
+Superhero events
+•	Mysterious energy anomalies
+•	Speedster challenges
+•	Time disturbances
+•	Emergency evacuations
+•	Unusual environmental phenomena
+2. Events should happen without Tobi
+This is essential.
+For example:
+A robbery happens at Oja Market.
+1.	Nearby NPCs notice something unusual.
+2.	People react and move away from the affected area.
+3.	A shopkeeper contacts the police.
+4.	Emergency services receive the report.
+5.	Aqualand News publishes an update.
+6.	The event appears on Tobi's phone.
+7.	The map displays its location.
+8.	Tobi can choose to respond.
+9.	Police and other responders act independently.
+10.	The event ends with a resolution and updated world state.
+The event should not simply wait for Tobi to arrive.
+3. The event lifecycle
+EVENT GENERATED
+World simulation detects an event opportunity
+NPC REACTIONS
+Witnesses, affected NPCs and nearby residents respond
+DISPATCH AND NOTIFICATIONS
+Emergency services, smartphone and news system update
+PLAYER RESPONSE
+Tobi can respond, help or continue exploring
+EVENT RESOLUTION
+Services resolve the event or Tobi completes the mission
+WORLD STATE UPDATED
+Buildings, NPC schedules, news, rewards and missions update
+4. Connect the event system to Tobi's smartphone
+Smartphone app	Event functionality
+Aqualand News	Breaking news and event reports
+Emergency 911	Emergency reports and dispatch
+GPS & Map	Event markers and navigation
+Messages	Messages from NPCs and responders
+Phone Calls	Incoming and outgoing calls
+Camera	Photograph discoveries and evidence
+Weather	Live in-game weather and alerts
+YouTube	Fictional community event clips
+Browser	Search fictional Aqualand information
+Settings	Notification controls
+All these apps should share one event data source. They must not each create unrelated versions of the same event.
+5. Dynamic events around Aqualand
+Some events should be scheduled; others should be random.
+Event	Example location	Event behaviour
+Market fire	Oja Market	Fire service responds
+Flooded road	Riverbank	Traffic reroutes
+Lost animal	Forest Trail	Ranger rescue
+Broken water pipe	Village Centre	Repair mission
+Power outage	Greenfields	Technician response
+Speedster challenge	Speed Dome	Racing invitation
+Missing pet	West Bank	Search mission
+Festival	Fisherman's Haven	Community activities
+6. Events must have consequences
+This is what makes the system special.
+If Tobi ignores an event:
+•	Emergency services can still respond.
+•	Some events may take longer to resolve.
+•	NPCs remember what happened.
+•	News updates reflect the outcome.
+•	Roads and facilities may remain unavailable until repaired.
+If Tobi helps:
+•	NPCs remember his assistance.
+•	He can earn XP and achievements.
+•	Community reputation can increase.
+•	Infrastructure can be restored.
+•	New missions and stories can unlock.
+Don't punish the player excessively for exploring elsewhere.
+7. Event management dashboard
+Create a developer-only event dashboard to inspect and test the simulation.
+Aqualand Event Monitor
+Concept UI
+08
+Active events
+03
+Pending responses
+12
+Resolved today
+06
+Available services
+Developer testing controls
+•	Spawn test event
+•	Pause event simulation
+•	Resolve selected event
+•	Inspect NPC reactions
+•	Inspect emergency dispatch
+•	View event history
+Illustrative dashboard values, not live game statistics.
+8. Gemini master implementation prompt
+IMPLEMENT AQUALAND LIVE WORLD EVENT SYSTEM
+SAVE THE LAST DROP — MASTER SYSTEM SPECIFICATION
+Build a complete dynamic world-event simulation for the existing Three.js/TypeScript game.
+The world must feel alive and continue operating when Tobi is not actively participating in an event.
+IMPORTANT:
+•	Audit the existing game before changing anything.
+•	Preserve all existing missions, districts, NPCs, smartphone apps, save files, racing systems and superhero abilities.
+•	Use a centralized event architecture.
+•	Do not create fake events that only display notifications.
+•	Every event must have actual world consequences and a resolution state.
+•	Do not claim implementation is complete without testing.
+1. EVENT CATEGORIES
+Create seven categories:
+A. Emergency:
+•	Building fires.
+•	Road accidents.
+•	Flooding.
+•	Power failures.
+•	Broken bridges.
+•	Water pipe bursts.
+B. Security:
+•	Shop robberies.
+•	Suspicious activity.
+•	Missing-person searches.
+•	Lost property.
+•	Police assistance requests.
+C. Wildlife:
+•	Lost animals.
+•	Animals near roads.
+•	Trapped wildlife.
+•	Ranger assistance.
+•	Wildlife discoveries.
+D. Weather:
+•	Heavy rain.
+•	Thunderstorms.
+•	Strong winds.
+•	Local flooding.
+•	Fallen trees.
+•	Road closures.
+E. Community:
+•	Festivals.
+•	Market days.
+•	School competitions.
+•	Football tournaments.
+•	Charity activities.
+F. Infrastructure:
+•	Water treatment failures.
+•	Pump breakdowns.
+•	Pipeline damage.
+•	Broken streetlights.
+•	Windmill failures.
+•	Communication outages.
+G. Superhero:
+•	Energy anomalies.
+•	Speedster challenges.
+•	Time disturbances.
+•	Evacuation events.
+•	Fictional environmental phenomena.
+2. CENTRAL EVENT MANAGER
+Create a centralized EventManager.
+Every event must have:
+•	Unique event ID.
+•	Category.
+•	Event type.
+•	Location.
+•	Creation time.
+•	Priority.
+•	Current status.
+•	Participating NPCs.
+•	Emergency service assignments.
+•	Player involvement status.
+•	Event consequences.
+•	Resolution information.
+Statuses:
+•	Scheduled.
+•	Active.
+•	Reported.
+•	Dispatching.
+•	In progress.
+•	Awaiting player.
+•	Resolved.
+•	Failed.
+•	Archived.
+3. EVENT GENERATION
+Support:
+•	Scheduled events.
+•	Random events.
+•	Location-based events.
+•	Story-driven events.
+•	NPC-triggered events.
+•	Weather-triggered events.
+•	Events caused by existing game systems.
+Prevent excessive event spawning.
+Use configurable event frequency, priority and cooldowns.
+Do not generate contradictory events at the same location.
+4. NPC REACTIONS
+NPCs must:
+•	Recognize nearby events.
+•	React according to their personality.
+•	Move away from unsafe areas.
+•	Contact relevant services.
+•	Share information.
+•	Help where appropriate.
+•	Return to their schedules after the event.
+NPCs should remember significant resolved events.
+5. EMERGENCY SERVICES
+Implement:
+•	Police.
+•	Fire service.
+•	Medical responders.
+•	Wildlife rangers.
+•	Infrastructure technicians.
+•	Community rescue teams.
+Services must:
+•	Receive event reports.
+•	Select appropriate responders.
+•	Navigate to event locations.
+•	Perform relevant actions.
+•	Communicate status updates.
+•	Resolve events independently where appropriate.
+Do not require Tobi to attend every event.
+6. SMARTPHONE INTEGRATION
+Connect the event system to:
+•	Aqualand News.
+•	Emergency 911.
+•	GPS & Map.
+•	Messages.
+•	Phone Calls.
+•	Camera.
+•	Weather.
+•	Browser.
+Notifications must use shared event records.
+Allow notification preferences and event history.
+7. WORLD CONSEQUENCES
+Events must change the actual game world.
+Examples:
+•	A repaired water pipe restores water availability.
+•	A resolved power failure restores affected lighting.
+•	A flooded road changes traffic routes.
+•	A fire creates a temporary building closure.
+•	A rescued animal returns to a safe wildlife location.
+•	A completed festival changes NPC schedules.
+Consequences must persist in save data where appropriate.
+8. PLAYER INTERACTION
+Tobi may:
+•	Respond to events.
+•	Accept related missions.
+•	Help NPCs.
+•	Repair infrastructure.
+•	Assist responders.
+•	Rescue animals.
+•	Restore affected areas.
+Events must remain optional unless part of the main story.
+Reward successful assistance with appropriate XP, achievements and reputation.
+9. EVENT NEWS AND COMMUNICATION
+Aqualand News should publish:
+•	Breaking alerts.
+•	Event reports.
+•	Progress updates.
+•	Resolutions.
+•	Community reactions.
+NPC messages and phone calls should reflect actual event states.
+Never publish contradictory updates.
+10. EVENT MAP
+Add event markers to the GPS map.
+Display:
+•	Event category.
+•	Location.
+•	Priority.
+•	Status.
+•	Distance.
+•	Optional mission route.
+Update markers when event states change.
+11. DEVELOPER EVENT DASHBOARD
+Build a developer-only testing interface.
+Features:
+•	View active events.
+•	Spawn supported test events.
+•	Pause and resume simulation.
+•	Inspect event state.
+•	Inspect NPC responses.
+•	Inspect service dispatch.
+•	Resolve test events.
+•	View event history.
+•	Inspect event errors.
+Never expose developer-only controls in normal gameplay.
+12. EVENT PERFORMANCE
+Optimize for lower-end computers.
+Use:
+•	Event pooling where appropriate.
+•	Limited simultaneous active events.
+•	Efficient update intervals.
+•	Distance-based simulation.
+•	NPC simulation throttling.
+•	Shared event data.
+•	Persistent state only when needed.
+Distant events should use lightweight simulation instead of full NPC and physics updates.
+13. SAVE SYSTEM
+Save:
+•	Persistent event consequences.
+•	Important resolved events.
+•	Player choices.
+•	Relevant NPC memories.
+•	Infrastructure restoration state.
+•	Story-event progression.
+Avoid saving unnecessary temporary particle and animation data.
+14. ACCEPTANCE TESTS
+Verify:
+1.	Events can spawn correctly.
+2.	NPCs react appropriately.
+3.	Emergency services respond.
+4.	Smartphone notifications work.
+5.	Map markers update.
+6.	Events can resolve without Tobi.
+7.	Player intervention changes outcomes.
+8.	Consequences affect the world.
+9.	Save/load preserves important outcomes.
+10.	Events do not break missions or performance.
+Build in phases. Audit first, implement second, test third. Report honestly which features are complete, incomplete or blocked.
+The final goal is a living Aqualand world where meaningful events happen naturally and the player can choose to become involved.
+9. How all the systems connect
+This is the really exciting part: your game systems should work together rather than exist as separate features.
+SAVE THE LAST DROP — connected world
+NPC intelligence
+Emergency services
+Smartphone
+Aqualand News
+World map
+Superhero abilities
+AQUALAND LIVE EVENT MANAGER
+One shared system coordinating the entire world
+My strongest recommendation: build this event system before expanding the number of districts or adding dozens more missions. A smaller world where everything interacts intelligently will feel much bigger than a huge world full of disconnected features.
+And note for this event any time events like this happen use a trail to take a user there.

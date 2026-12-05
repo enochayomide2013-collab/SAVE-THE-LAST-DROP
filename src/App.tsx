@@ -5,6 +5,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AreaId,
+  BattleAbilityId,
+  CallHistoryRecord,
+  CatastrophicStrikeReport,
   ChallengeBestRecord,
   ChallengeId,
   ChapterId,
@@ -20,15 +23,27 @@ import {
   NewsArticle,
   NPCData,
   NPCLoreTopic,
+  PhonePhoto,
+  PhoneSettings,
+  RaceBestRecord,
+  RaceHudState,
+  RaceMode,
+  RaceTrackId,
+  SpeedsterId,
   StoryDiscovery,
+  TimeAbilityState,
   WeatherType,
+  WorldEvent,
 } from './types';
 import {
   DEFAULT_SETTINGS,
   INITIAL_ACHIEVEMENTS,
   INITIAL_INVENTORY,
   INITIAL_MISSIONS,
+  NPCS,
 } from './game/gameData';
+import { AREA_METADATA } from './game/worldCatalog';
+import { LiveWorldEventManager } from './game/eventManager';
 import {
   ChallengeDef,
   computeChapterForMission,
@@ -38,9 +53,11 @@ import {
 } from './game/storyManager';
 import { GameEngine, InteractTarget } from './game/gameEngine';
 import { soundManager } from './audio/soundManager';
+import { voiceManager } from './audio/voiceManager';
 
 import { MainMenu } from './components/MainMenu';
 import { HUD } from './components/HUD';
+import { RaceHUD } from './components/RaceHUD';
 import { InventoryModal } from './components/InventoryModal';
 import { JournalModal } from './components/JournalModal';
 import { MapModal } from './components/MapModal';
@@ -92,11 +109,61 @@ const ALL_AREAS: AreaId[] = [
   'savanna_outpost',
   'river_delta',
   'windmill_valley',
+  'fishermans_haven',
+  'greenfields',
+  'highland_ridge',
 ];
+
+const DEFAULT_PHONE_SETTINGS: PhoneSettings = {
+  pinEnabled: false,
+  pinCode: '1234',
+  ringtone: 'classic',
+  newsNotifications: true,
+  emergencyAlerts: true,
+  weatherAlerts: true,
+};
+
+const INITIAL_TIME_ABILITIES: TimeAbilityState = {
+  timeStopActive: false,
+  timeStopRemainingSec: 0,
+  timeStopCooldownSec: 0,
+  reverseTimeActive: false,
+  reverseTimeCooldownSec: 0,
+  snapshotSecondsAvailable: 0,
+};
+
+const INITIAL_RACE_STATE: RaceHudState = {
+  active: false,
+  phase: 'idle',
+  countdownValue: 0,
+  trackId: 'speed_dome',
+  trackName: 'Aqualand Sonic Speed Dome',
+  mode: 'championship',
+  elapsedTimeSec: 0,
+  currentLap: 1,
+  totalLaps: 3,
+  playerRank: 1,
+  totalRacers: 1,
+  playerSpeedMph: 0,
+  stepUpCooldownSec: 0,
+  stepUpRemainingSec: 0,
+  stepUpActive: false,
+  flightLockedHoursRemaining: 0,
+  abilityCooldowns: {
+    turbo_burst: 0,
+    energy_shield: 0,
+    time_stop: 0,
+    reverse_time: 0,
+    phase_dash: 0,
+    energy_pulse: 0,
+    rival_draft: 0,
+  },
+  participants: [],
+};
 
 function computeUnlockedAreas(missionId: number, storyCompleted: boolean): AreaId[] {
   if (storyCompleted) return [...ALL_AREAS];
-  const unlocked: AreaId[] = ['village_centre', 'market_quarter'];
+  const unlocked: AreaId[] = ['village_centre', 'market_quarter', 'fishermans_haven', 'greenfields', 'highland_ridge'];
   if (missionId >= 2) {
     unlocked.push('riverbank', 'west_orchard');
   }
@@ -190,12 +257,17 @@ function createFreshSave(settings: GameSettings, gameMode: GameMode = 'story'): 
     repairedObjectIds: [],
     collectedIds: [],
     talkedNpcIds: [],
+    greetedNpcIds: [],
     playerChoices: [],
     discoveries: [],
     achievements: INITIAL_ACHIEVEMENTS.map((a) => ({ ...a })),
     settings,
     storyCompleted: false,
     timestamp: Date.now(),
+    callHistory: [],
+    phoneSettings: { ...DEFAULT_PHONE_SETTINGS },
+    flightLockedUntilHour: 0,
+    raceRecords: {},
   };
 }
 
@@ -250,9 +322,23 @@ function validateSaveData(raw: unknown): GameSaveData | null {
     version: SAVE_VERSION,
     gameMode: d.gameMode || 'story',
     currentChapter: derivedChapter,
-    unlockedAreas: Array.from(new Set(['village_centre', 'market_quarter', ...derivedUnlocked])),
+    unlockedAreas: Array.from(
+      new Set([
+        'village_centre',
+        'market_quarter',
+        'fishermans_haven',
+        'greenfields',
+        'highland_ridge',
+        ...derivedUnlocked,
+      ]),
+    ),
     missions: mergedMissions,
     achievements: mergedAchievements,
+    greetedNpcIds: Array.isArray(d.greetedNpcIds) ? d.greetedNpcIds : [],
+    callHistory: Array.isArray(d.callHistory) ? d.callHistory : [],
+    phoneSettings: { ...DEFAULT_PHONE_SETTINGS, ...(d.phoneSettings || {}) },
+    flightLockedUntilHour: typeof d.flightLockedUntilHour === 'number' ? d.flightLockedUntilHour : 0,
+    raceRecords: d.raceRecords && typeof d.raceRecords === 'object' ? d.raceRecords : {},
     playerChoices: Array.isArray(d.playerChoices) ? d.playerChoices : [],
     discoveries: Array.isArray(d.discoveries) ? d.discoveries : [],
     settings: {
@@ -319,11 +405,24 @@ export default function App() {
   const [currentTarget, setCurrentTarget] = useState<InteractTarget | null>(null);
   const [activePuzzleObj, setActivePuzzleObj] = useState<InteractiveObject | null>(null);
   const [activeNPC, setActiveNPC] = useState<NPCData | null>(null);
-  const [flightLockedTimer, setFlightLockedTimer] = useState<number>(0);
+  const [flightLockedHours, setFlightLockedHours] = useState<number>(0);
+  const [timeAbilities, setTimeAbilities] = useState<TimeAbilityState>(INITIAL_TIME_ABILITIES);
+  const [raceState, setRaceState] = useState<RaceHudState>(INITIAL_RACE_STATE);
+  const [activeInteriorName, setActiveInteriorName] = useState<string | null>(null);
+  const [lastRaceConfig, setLastRaceConfig] = useState<{
+    trackId: RaceTrackId;
+    mode: RaceMode;
+    rivalIds: SpeedsterId[];
+  }>({ trackId: 'speed_dome', mode: 'championship', rivalIds: ['sonic', 'flash', 'reverse_flash'] });
   const [notification, setNotification] = useState<string | null>(null);
   const notifTimerRef = useRef<number>(0);
 
-  // Smartphone News & 911 Emergency Navigation State
+  // Smartphone News, Live World Events, Gallery & 911 Emergency State
+  const eventManagerRef = useRef(new LiveWorldEventManager());
+  const [liveWorldEvents, setLiveWorldEvents] = useState<WorldEvent[]>([]);
+  const [dynamicEmergencies, setDynamicEmergencies] = useState<EmergencyDisasterEvent[]>([]);
+  const [damagedDistricts, setDamagedDistricts] = useState<AreaId[]>([]);
+  const [phonePhotos, setPhonePhotos] = useState<PhonePhoto[]>([]);
   const [newsArticles, setNewsArticles] = useState<NewsArticle[]>(INITIAL_NEWS_ARTICLES);
   const [emergencyWaypoint, setEmergencyWaypoint] = useState<{
     pos: [number, number, number];
@@ -360,9 +459,11 @@ export default function App() {
         timestamp: Date.now(),
         read: false,
       };
-      setNewsArticles((prev) => [newArt, ...prev]);
-      showNotice(`📱 BREAKING NEWS: ${newArt.title}`);
-      soundManager.playScanPulse();
+      setNewsArticles((prev) => [newArt, ...prev].slice(0, 40));
+      if (saveDataRef.current.phoneSettings?.newsNotifications !== false) {
+        showNotice(`BREAKING NEWS: ${newArt.title}`);
+        soundManager.playScanPulse();
+      }
     },
     [showNotice],
   );
@@ -370,7 +471,7 @@ export default function App() {
   const pushNewsArticleRef = useRef(pushNewsArticle);
   pushNewsArticleRef.current = pushNewsArticle;
 
-  const emergencyDisasterEvents: EmergencyDisasterEvent[] = [
+  const baseEmergencyEvents: EmergencyDisasterEvent[] = [
     {
       id: 'disaster_robbery',
       title: 'Armed Bank Robbery at Oja Commercial Vault',
@@ -425,15 +526,47 @@ export default function App() {
     },
   ];
 
+  const emergencyDisasterEvents: EmergencyDisasterEvent[] = [
+    ...dynamicEmergencies,
+    ...baseEmergencyEvents,
+  ];
+
   // Auto-clear active emergency waypoint if resolved
   useEffect(() => {
     if (!emergencyWaypoint) return;
     const evt = emergencyDisasterEvents.find((e) => e.id === emergencyWaypoint.eventId);
     if (evt?.resolved) {
       setEmergencyWaypoint(null);
-      showNotice(`✅ ${evt.title} has been resolved! Route cleared.`);
+      showNotice(`${evt.title} has been resolved! Route cleared.`);
     }
   }, [emergencyWaypoint, emergencyDisasterEvents, showNotice]);
+
+  // Coordinated Live World Event Dispatcher (News + Emergency 911 + Map)
+  useEffect(() => {
+    if (!sessionActive || gameState !== 'playing') return;
+    const id = window.setInterval(() => {
+      const spawned = eventManagerRef.current.advanceTick(1, () => {
+        const h = Math.floor(saveDataRef.current.timeOfDay);
+        const m = Math.floor((saveDataRef.current.timeOfDay - h) * 60);
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+      });
+      setLiveWorldEvents([...eventManagerRef.current.getEvents()]);
+      if (spawned) {
+        setNewsArticles((prev) => [spawned.news, ...prev].slice(0, 40));
+        setDynamicEmergencies((prev) => [spawned.emergency, ...prev].slice(0, 8));
+        if (
+          (spawned.event.severity === 'high' || spawned.event.severity === 'critical') &&
+          saveDataRef.current.phoneSettings?.emergencyAlerts !== false
+        ) {
+          soundManager.playEmergencySiren();
+        }
+        if (saveDataRef.current.phoneSettings?.newsNotifications !== false) {
+          showNotice(`LIVE DISPATCH: ${spawned.event.title} (${spawned.event.districtLabel})`);
+        }
+      }
+    }, 1000);
+    return () => clearInterval(id);
+  }, [sessionActive, gameState, showNotice]);
 
   const persistStorySave = useCallback((nextData: GameSaveData) => {
     if (nextData.gameMode !== 'story') return;
@@ -549,10 +682,10 @@ export default function App() {
     saveData.missions,
   ]);
 
-  // Pause/unpause 3D engine based on active UI overlay
+  // Pause/unpause 3D engine based on active UI overlay (keep active during playing & physical 3D racing)
   useEffect(() => {
     if (engineRef.current) {
-      engineRef.current.setPaused(gameState !== 'playing');
+      engineRef.current.setPaused(gameState !== 'playing' && gameState !== 'racing');
     }
   }, [gameState]);
 
@@ -576,15 +709,6 @@ export default function App() {
     }, 100);
     return () => clearInterval(id);
   }, [gameState, activeChallenge]);
-
-  // Flight Locked Timer countdown (10 in-game hours / 600s tradeoff for Step Up Turbo Boost)
-  useEffect(() => {
-    if (flightLockedTimer <= 0) return;
-    const id = window.setInterval(() => {
-      setFlightLockedTimer((prev) => Math.max(0, prev - 1));
-    }, 1000);
-    return () => clearInterval(id);
-  }, [flightLockedTimer]);
 
   const recordDiscovery = useCallback(
     (discovery: Omit<StoryDiscovery, 'chapter'>, chapterOverride?: ChapterId) => {
@@ -684,10 +808,15 @@ export default function App() {
     [updateGameData, showNotice],
   );
 
-  // Handle NPC / Interactive Object trigger
+  // Handle NPC / Interactive Object / Interior Exit trigger
   const handleInteraction = useCallback(
     (target: InteractTarget) => {
       soundManager.playClick();
+      if (target.kind === 'exit_interior') {
+        engineRef.current?.exitInterior();
+        return;
+      }
+
       if (target.kind === 'npc') {
         const npc = target.npc;
         setActiveNPC(npc);
@@ -709,6 +838,40 @@ export default function App() {
       const obj = target.obj;
       const cur = saveDataRef.current;
 
+      if (obj.type === 'door' && obj.buildingInteriorId) {
+        engineRef.current?.enterInterior(obj.buildingInteriorId);
+        return;
+      }
+
+      if (obj.type === 'rebuild_site') {
+        if (cur.repairedObjectIds.includes(obj.id)) {
+          showNotice(`${obj.name} is already rebuilt!`);
+          return;
+        }
+        soundManager.playSuccess();
+        engineRef.current?.restoreDamagedDistrict(obj.area);
+        setDamagedDistricts((prev) => prev.filter((a) => a !== obj.area));
+        setDynamicEmergencies((prev) =>
+          prev.map((e) => (e.type === 'rebuild' ? { ...e, resolved: true } : e)),
+        );
+        updateGameData((prev) => ({
+          ...prev,
+          repairedObjectIds: [...prev.repairedObjectIds, obj.id],
+          restorationPoints: prev.restorationPoints + 120,
+        }));
+        unlockAchievement('disaster_rebuilder');
+        pushNewsArticleRef.current({
+          time: 'Just now',
+          category: 'RECONSTRUCTION',
+          title: `REBUILD COMPLETE: ${AREA_METADATA[obj.area]?.name || obj.area} Restored!`,
+          content:
+            'Emergency construction crews and Tobi restored damaged community structures. Evacuated residents have safely returned home.',
+          urgent: false,
+        });
+        showNotice(`Rebuilt ${AREA_METADATA[obj.area]?.name || obj.area}! (+120 RP)`);
+        return;
+      }
+
       if (obj.type === 'speed_arena') {
         setGameState('speed_arena');
         return;
@@ -729,12 +892,17 @@ export default function App() {
 
       if (obj.type === 'lore_plaque' && obj.noteContent) {
         const isMemoryStand = obj.id === 'stand_memories';
-        completeObjectives([isMemoryStand ? 'sq8_3' : 'sq5_1']);
+        const isHighlandBell = obj.id === 'highland_bell_plaque';
+        completeObjectives([isMemoryStand ? 'sq8_3' : isHighlandBell ? 'sq15_2' : 'sq5_1']);
         recordDiscovery(
           {
-            id: isMemoryStand ? 'story_marketplace_memories' : 'story_founders_plaque',
+            id: isMemoryStand
+              ? 'story_marketplace_memories'
+              : isHighlandBell
+              ? 'story_highland_bell_plaque'
+              : 'story_founders_plaque',
             title: obj.noteContent.title,
-            speaker: isMemoryStand ? 'Oja Market Guild' : 'Aqualand Monument',
+            speaker: isMemoryStand ? 'Oja Market Guild' : isHighlandBell ? 'Elder Kofi' : 'Aqualand Monument',
             category: 'village_story',
             detail: obj.noteContent.text,
           },
@@ -974,6 +1142,52 @@ export default function App() {
       const sd = saveDataRef.current;
       engineRef.current = new GameEngine(containerRef.current, sd.playerPos, sd.settings, {
         onInteract: handleInteraction,
+        onNotice: showNotice,
+        onAbilityUsed: () => {
+          unlockAchievement('time_manipulator');
+        },
+        onRaceFinished: (finalState) => {
+          setRaceState(finalState);
+          const myEntry = finalState.participants.find((p) => p.id === 'tobi');
+          const myTime = myEntry?.finishTimeSec ?? finalState.elapsedTimeSec;
+          const won = finalState.playerRank === 1;
+          const reward = won ? 240 : finalState.playerRank <= 3 ? 120 : 60;
+
+          if (finalState.flightLockedHoursRemaining > 0) {
+            setFlightLockedHours(finalState.flightLockedHoursRemaining);
+          }
+
+          updateGameData((prev) => {
+            const existing = prev.raceRecords?.[finalState.trackId];
+            const updatedRecord: RaceBestRecord = {
+              trackId: finalState.trackId,
+              bestTimeSec: existing ? Math.min(existing.bestTimeSec, myTime) : myTime,
+              bestRank: existing ? Math.min(existing.bestRank, finalState.playerRank) : finalState.playerRank,
+              wins: (existing?.wins ?? 0) + (won ? 1 : 0),
+            };
+            return {
+              ...prev,
+              restorationPoints: prev.restorationPoints + reward,
+              flightLockedUntilHour: finalState.flightLockedHoursRemaining,
+              raceRecords: {
+                ...(prev.raceRecords || {}),
+                [finalState.trackId]: updatedRecord,
+              },
+            };
+          });
+
+          if (won) {
+            unlockAchievement('supersonic_champion');
+            pushNewsArticleRef.current({
+              time: 'Just now',
+              category: 'SPEED DOME',
+              title: `SPEED DOME VICTORY: Tobi Wins ${finalState.trackName} (${myTime.toFixed(2)}s)!`,
+              content: `Aqualand Speed Dome officials confirm Tobi took 1st place in ${finalState.mode.replace('_', ' ')} at supersonic speeds!`,
+              urgent: false,
+            });
+          }
+          showNotice(`Race Finished (#${finalState.playerRank})! +${reward} Restoration Points`);
+        },
         onRobberDefeated: () => {
           completeObjectives(['sq12_1', 'sq12_2']);
           unlockAchievement('bank_protector');
@@ -981,7 +1195,7 @@ export default function App() {
           pushNewsArticleRef.current({
             time: 'Just now',
             category: 'BREAKING CRIME',
-            title: 'HIGH-SPEED POLICE CHASE: Armed Robbers Intercepted & Launched into Orbit',
+            title: 'HIGH-SPEED POLICE CHASE: Armed Robbers Intercepted & Launched!',
             content:
               'Aqualand Security forces report an armed robbery gang targeting the Central Bank & Oja Market was intercepted by Tobi at supersonic speed. Vault reserves secured!',
             urgent: true,
@@ -995,6 +1209,7 @@ export default function App() {
           setExhausted(tick.exhausted);
           setTurboActive(tick.turboActive);
           setFlightActive(tick.flightActive);
+          setFlightLockedHours(tick.flightLockedHoursRemaining);
           setSpeedMph(tick.speedMph);
           setSpeedLimitMph(tick.speedLimitMph);
           setMissionTrailEnabled(tick.missionTrailEnabled);
@@ -1002,6 +1217,9 @@ export default function App() {
           setMissionTargetDist(tick.missionTargetDist);
           setInteractionPrompt(tick.prompt);
           setCurrentTarget(tick.target);
+          setTimeAbilities(tick.timeAbilities);
+          setRaceState(tick.raceState);
+          setActiveInteriorName(tick.activeInteriorName);
 
           const cur = saveDataRef.current;
           if (!cur.unlockedAreas.includes(tick.area)) {
@@ -1019,6 +1237,9 @@ export default function App() {
               water_station: ['m3_1'],
               forest_trail: ['m5_1'],
               hilltop_reservoir: ['m6_1'],
+              fishermans_haven: ['sq13_1'],
+              greenfields: ['sq14_1'],
+              highland_ridge: ['sq15_1'],
             };
             const toMark = (areaObjMap[tick.area] || []).filter((oid) =>
               cur.missions.some((m) => m.objectives.some((o) => o.id === oid && !o.completed)),
@@ -1043,6 +1264,9 @@ export default function App() {
           saveDataRef.current.timeOfDay = tick.timeOfDay;
         },
       });
+      if ((sd.flightLockedUntilHour ?? 0) > 0) {
+        engineRef.current.setFlightLockHours(sd.flightLockedUntilHour!);
+      }
       engineRef.current.setWorldState(
         sd.repairedObjectIds,
         sd.collectedIds,
@@ -1050,33 +1274,35 @@ export default function App() {
         sd.timeOfDay,
         sd.weather,
       );
-      engineRef.current.setPaused(gameState !== 'playing');
+      engineRef.current.setPaused(gameState !== 'playing' && gameState !== 'racing');
     }
 
     if (!sessionActive && engineRef.current) {
       engineRef.current.destroy();
       engineRef.current = null;
     }
-  }, [sessionActive, gameState, handleInteraction, completeObjectives, recordDiscovery]);
+  }, [sessionActive, gameState, handleInteraction, completeObjectives, recordDiscovery, showNotice, unlockAchievement, updateGameData]);
 
   // Cleanup on unmount
   useEffect(() => {
     return () => {
+      voiceManager.stop();
       engineRef.current?.destroy();
       engineRef.current = null;
       soundManager.stopAmbienceMusic();
     };
   }, []);
 
-  // Global hotkeys (Inventory, Journal, Map, Pause)
+  // Global hotkeys (Inventory, Journal, Map, Phone, Pause)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const kb = saveDataRef.current.settings.keyBindings;
+      const phoneKey = kb.phone || 'KeyP';
       if (e.code === 'Escape') {
         if (gameState === 'playing') {
           setGameState('paused');
         } else if (
-          ['inventory', 'journal', 'map', 'paused', 'settings', 'saveload'].includes(gameState)
+          ['inventory', 'journal', 'map', 'paused', 'settings', 'saveload', 'phone'].includes(gameState)
         ) {
           setGameState(
             gameState === 'settings' || gameState === 'saveload'
@@ -1094,7 +1320,7 @@ export default function App() {
           setGameState('journal');
         } else if (e.code === kb.map) {
           setGameState('map');
-        } else if (e.code === 'KeyP') {
+        } else if (e.code === phoneKey) {
           e.preventDefault();
           setGameState('phone');
         }
@@ -1102,7 +1328,7 @@ export default function App() {
         (gameState === 'inventory' && e.code === kb.inventory) ||
         (gameState === 'journal' && e.code === kb.journal) ||
         (gameState === 'map' && e.code === kb.map) ||
-        (gameState === 'phone' && e.code === 'KeyP')
+        (gameState === 'phone' && e.code === phoneKey)
       ) {
         e.preventDefault();
         setGameState('playing');
@@ -1130,6 +1356,9 @@ export default function App() {
       bushfire_barrier: 'sq9_3',
       delta_lock: 'sq10_3',
       windmill_generator: 'sq11_3',
+      harbor_brine_separator: 'sq13_3',
+      greenfields_manifold: 'sq14_3',
+      highland_catchment_pump: 'sq15_3',
     };
 
     const objToComplete = objectiveByObject[id];
@@ -1308,6 +1537,40 @@ export default function App() {
       });
     }
 
+    if (id === 'harbor_brine_separator') {
+      unlockAchievement('harbor_savior');
+      pushNewsArticle({
+        time: 'Just now',
+        category: 'COASTAL HARBOR',
+        title: "FISHERMAN'S HAVEN: Harbor Tidal Brine Separator Cleared!",
+        content:
+          'Captain Tunde reports coastal currents stabilized—the Disappearing Catch mystery ends as silver mullet flood back to harbor docks.',
+        urgent: false,
+      });
+    }
+    if (id === 'greenfields_manifold') {
+      unlockAchievement('greenfields_guardian');
+      pushNewsArticle({
+        time: 'Just now',
+        category: 'AGRICULTURE',
+        title: 'GREENFIELDS HARVEST RESTORED: Solar Irrigation Online!',
+        content:
+          'Dr. Zainab confirms Greenfields greenhouses are running full balanced water delivery across every terrace plot.',
+        urgent: false,
+      });
+    }
+    if (id === 'highland_catchment_pump') {
+      unlockAchievement('highland_chime');
+      pushNewsArticle({
+        time: 'Just now',
+        category: 'HIGHLAND RIDGE',
+        title: 'HIGHLAND BRASS BELL RINGS: Mountain Spring Pressure Stabilized!',
+        content:
+          'Elder Kofi sounded the ancient Highland Brass Bell celebrating restored mountain spring head pressure across all 13 districts.',
+        urgent: false,
+      });
+    }
+
     unlockAchievement('first_repair');
     if (id === 'pipe_river') unlockAchievement('water_guardian');
     if (id === 'filter_station') unlockAchievement('clean_water');
@@ -1461,6 +1724,7 @@ export default function App() {
       engineRef.current.destroy();
       engineRef.current = null;
     }
+    eventManagerRef.current.reset();
     const nextData: GameSaveData = { ...loaded, gameMode: 'story' };
     setSaveData(nextData);
     soundManager.setVolumes(
@@ -1468,6 +1732,7 @@ export default function App() {
       nextData.settings.musicVolume,
       nextData.settings.sfxVolume,
     );
+    voiceManager.setVolume(nextData.settings.masterVolume);
     soundManager.startAmbienceMusic('explore');
     setSessionActive(true);
     setGameState('playing');
@@ -1478,6 +1743,7 @@ export default function App() {
       engineRef.current.destroy();
       engineRef.current = null;
     }
+    eventManagerRef.current.reset();
     queuedChapterRef.current = null;
     const fresh = createFreshSave(saveData.settings, 'story');
     setSaveData(fresh);
@@ -1487,6 +1753,7 @@ export default function App() {
       fresh.settings.musicVolume,
       fresh.settings.sfxVolume,
     );
+    voiceManager.setVolume(fresh.settings.masterVolume);
     soundManager.startAmbienceMusic('explore');
     setSessionActive(true);
     setGameState('cinematic_intro');
@@ -1497,6 +1764,7 @@ export default function App() {
       engineRef.current.destroy();
       engineRef.current = null;
     }
+    eventManagerRef.current.reset();
     queuedChapterRef.current = null;
     const storyBase = readStorySave();
     const freeBase = storyBase
@@ -1504,11 +1772,12 @@ export default function App() {
           ...storyBase,
           gameMode: 'free_exploration' as GameMode,
           playerPos: [0, 0, 5] as [number, number, number],
-          unlockedAreas: Array.from(
-            new Set(['village_centre', ...storyBase.unlockedAreas]),
-          ) as AreaId[],
+          unlockedAreas: [...ALL_AREAS] as AreaId[],
         }
-      : createFreshSave(saveData.settings, 'free_exploration');
+      : {
+          ...createFreshSave(saveData.settings, 'free_exploration'),
+          unlockedAreas: [...ALL_AREAS] as AreaId[],
+        };
 
     setSaveData(freeBase);
     soundManager.setVolumes(
@@ -1516,11 +1785,12 @@ export default function App() {
       freeBase.settings.musicVolume,
       freeBase.settings.sfxVolume,
     );
+    voiceManager.setVolume(freeBase.settings.masterVolume);
     soundManager.startAmbienceMusic('explore');
     setSessionActive(true);
     setGameState('playing');
     showNotice(
-      `Free Exploration: ${freeBase.unlockedAreas.length}/7 Aqualand districts ready to explore.`,
+      `Free Exploration: All ${freeBase.unlockedAreas.length}/13 Aqualand districts ready to explore.`,
     );
   };
 
@@ -1541,6 +1811,7 @@ export default function App() {
       engineRef.current.destroy();
       engineRef.current = null;
     }
+    eventManagerRef.current.reset();
     setSaveData(loaded);
     if (loaded.gameMode === 'story') {
       persistStorySave(loaded);
@@ -1550,6 +1821,7 @@ export default function App() {
       loaded.settings.musicVolume,
       loaded.settings.sfxVolume,
     );
+    voiceManager.setVolume(loaded.settings.masterVolume);
     soundManager.startAmbienceMusic('explore');
     setSessionActive(true);
     setGameState('playing');
@@ -1709,6 +1981,7 @@ export default function App() {
           exhausted={exhausted}
           turboActive={turboActive}
           flightActive={flightActive}
+          flightLockedHoursRemaining={flightLockedHours}
           speedMph={speedMph}
           missionTrailEnabled={missionTrailEnabled}
           missionTargetLabel={missionTargetLabel}
@@ -1716,6 +1989,8 @@ export default function App() {
           flashlightOn={flashlightOn}
           notification={notification}
           interactionPrompt={interactionPrompt}
+          timeAbilities={timeAbilities}
+          activeInteriorName={activeInteriorName}
           onToggleRun={() => {
             const next = engineRef.current?.toggleRunMode() ?? !runToggled;
             setRunToggled(next);
@@ -1725,13 +2000,15 @@ export default function App() {
             setTurboActive(next);
             showNotice(
               next
-                ? 'Flash Turbo Activated: Supersonic 677 MPH Mode!'
+                ? `Flash Turbo Activated: Supersonic ${speedLimitMph} MPH Mode!`
                 : 'Flash Turbo Deactivated.',
             );
           }}
           onToggleFlight={() => {
-            if (flightLockedTimer > 0) {
-              showNotice(`Flight Mode locked for ${Math.ceil(flightLockedTimer)}s due to Step Up Turbo Boost tradeoff!`);
+            if (flightLockedHours > 0.05) {
+              showNotice(
+                `Flight Mode locked for ${flightLockedHours.toFixed(1)} in-game hours due to Step Up Overdrive tradeoff!`,
+              );
               return;
             }
             const next = engineRef.current?.toggleFlightMode() ?? !flightActive;
@@ -1741,6 +2018,15 @@ export default function App() {
                 ? 'Flight Mode Enabled: Hold Space to Ascend, Ctrl to Descend.'
                 : 'Flight Mode Disabled.',
             );
+          }}
+          onToggleTimeStop={() => {
+            engineRef.current?.toggleTimeStop();
+          }}
+          onTriggerReverseTime={() => {
+            engineRef.current?.triggerReverseTime();
+          }}
+          onExitInterior={() => {
+            engineRef.current?.exitInterior();
           }}
           onToggleMissionTrail={() => {
             const next = engineRef.current?.toggleMissionTrail() ?? !missionTrailEnabled;
@@ -1776,6 +2062,34 @@ export default function App() {
         />
       )}
 
+      {/* Live 3D Physical Speedster Racing HUD */}
+      {gameState === 'racing' && (
+        <RaceHUD
+          raceState={raceState}
+          onTriggerStepUp={() => {
+            const activated = engineRef.current?.triggerRaceStepUp();
+            if (activated) {
+              setFlightLockedHours(10);
+              showNotice('STEP UP +300 MPH (3,200 MPH)! Flight locked 10 in-game hours.');
+            }
+          }}
+          onTriggerAbility={(id: BattleAbilityId) => {
+            engineRef.current?.triggerRaceAbility(id);
+          }}
+          onRestartRace={() => {
+            engineRef.current?.startPhysicalRace(
+              lastRaceConfig.trackId,
+              lastRaceConfig.mode,
+              lastRaceConfig.rivalIds,
+            );
+          }}
+          onQuitRace={() => {
+            engineRef.current?.stopPhysicalRace();
+            setGameState('playing');
+          }}
+        />
+      )}
+
       {/* Inventory Modal */}
       {gameState === 'inventory' && (
         <InventoryModal
@@ -1801,13 +2115,15 @@ export default function App() {
         />
       )}
 
-      {/* Map Modal */}
+      {/* Map Modal (13 Districts + Live World Events) */}
       {gameState === 'map' && (
         <MapModal
           currentArea={currentArea}
           playerPos={saveData.playerPos}
           unlockedAreas={saveData.unlockedAreas}
           gameMode={saveData.gameMode}
+          activeEvents={liveWorldEvents}
+          damagedDistricts={damagedDistricts}
           onFastTravel={(x, z, areaName) => {
             engineRef.current?.teleportTo(x, z);
             setGameState('playing');
@@ -1817,61 +2133,76 @@ export default function App() {
         />
       )}
 
-      {/* Speed Dome Racing Arena Modal */}
+      {/* Physical 3D Speedster Racing Setup Modal */}
       {gameState === 'speed_arena' && (
         <RacingArenaModal
-          flightLockedTimer={flightLockedTimer}
-          onStartRace={(racer, useStepUp) => {
-            if (useStepUp) {
-              setFlightLockedTimer(600); // 10 in-game hours / 600s flight lock tradeoff
-              if (flightActive) {
-                setFlightActive(false);
-              }
-              showNotice(`Step Up Boost Activated! +300 MPH Speed Burst. Flight disabled for 600s.`);
-            } else {
-              showNotice(`Racing against ${racer.name} at 2,900 MPH limit!`);
-            }
-            unlockAchievement('supersonic_champion');
-            pushNewsArticle({
-              time: 'Just now',
-              category: 'SPEED DOME',
-              title: `SPEED DOME VICTORY: Tobi Beats ${racer.name} at 2,900+ MPH!`,
-              content: `Aqualand Speed Dome officials confirm historic victory! Tobi clocked Mach 3+ velocities against supersonic AI legend ${racer.name}, shattering track records!`,
-              urgent: false,
-            });
+          flightLockedHoursRemaining={flightLockedHours}
+          raceRecords={saveData.raceRecords}
+          onLaunchRace={(trackId, mode, rivalIds) => {
+            setLastRaceConfig({ trackId, mode, rivalIds });
+            setGameState('racing');
+            engineRef.current?.startPhysicalRace(trackId, mode, rivalIds);
           }}
           onClose={() => setGameState('playing')}
         />
       )}
 
-      {/* Tobi's Smartphone Modal (16 Apps, Live News Push, Emergency 911 & Atomic Strike) */}
+      {/* Tobi's Smartphone Modal */}
       {gameState === 'phone' && (
         <SmartphoneModal
           currentArea={currentArea}
           playerPos={saveData.playerPos}
-          waterQuality={saveData.waterSim.waterQualityPct}
-          communitySupply={saveData.waterSim.communitySupplyPct}
+          timeOfDay={saveData.timeOfDay}
+          waterSim={saveData.waterSim}
           weather={saveData.weather}
           articles={newsArticles}
           activeEmergencyId={emergencyWaypoint?.eventId ?? null}
           emergencyEvents={emergencyDisasterEvents}
+          npcs={NPCS}
+          callHistory={saveData.callHistory || []}
+          phoneSettings={saveData.phoneSettings || DEFAULT_PHONE_SETTINGS}
+          photos={phonePhotos}
+          unlockedAreas={saveData.unlockedAreas}
+          raceRecords={saveData.raceRecords}
+          damagedDistricts={damagedDistricts}
           speedLimitMph={speedLimitMph}
           onSetSpeedLimit={handleSetSpeedLimit}
           onTriggerNuclearStrike={(target) => {
-            engineRef.current?.triggerNuclearBlast(target);
-            showNotice(`CATACLYSMIC WARNING: Atomic Bomb launched at ${target}!`);
+            const report: CatastrophicStrikeReport | undefined =
+              engineRef.current?.triggerNuclearBlast(target);
+            if (report) {
+              setDamagedDistricts((prev) => Array.from(new Set([...prev, report.district])));
+              const meta = AREA_METADATA[report.district];
+              setDynamicEmergencies((prev) => [
+                {
+                  id: `rebuild_${report.id}`,
+                  title: `Rebuild ${report.districtLabel} Structures`,
+                  district: report.districtLabel,
+                  type: 'rebuild',
+                  pos: meta ? [meta.center[0] - 4, 0, meta.center[2] + 3] : [0, 0, 0],
+                  description: `${report.damagedStructuresCount} structures damaged; ${report.evacuatedCount} residents safely evacuated to shelter.`,
+                  resolved: false,
+                  severity: 'critical',
+                },
+                ...prev,
+              ]);
+            }
+            showNotice(`CATASTROPHIC STRIKE: Impact at ${target}! Residents evacuated safely.`);
             pushNewsArticle({
               time: 'Just now',
-              category: 'CATACLYSMIC ALERT',
-              title: `ATOMIC DETONATION: Warhead Impacts ${target}`,
-              content: `Civil Defense sirens wailing across Aqualand! A cataclysmic atomic strike has detonated at ${target}. Citizens urged to seek deep shelter! Radiation dampers active.`,
+              category: 'EMERGENCY EVACUATION',
+              title: `STRUCTURAL BLAST AT ${target.toUpperCase()}: Residents Evacuated Safely`,
+              content: `Civil Defense & Emergency Responders arrived at ${target}. ${
+                report ? `${report.damagedStructuresCount} structures require rebuilding; ${report.evacuatedCount} citizens safely sheltered.` : 'Rebuild crews deployed.'
+              }`,
               urgent: true,
             });
+            return report;
           }}
           onNavigateToDisaster={(pos, label, eventId) => {
             setEmergencyWaypoint({ pos, label, eventId });
             engineRef.current?.setMissionWaypoint(pos, label);
-            showNotice(`🚨 Emergency route locked to ${label}! Follow the 3D trail.`);
+            showNotice(`Emergency route locked to ${label}! Follow the 3D trail.`);
           }}
           onClearEmergencyNavigation={() => {
             setEmergencyWaypoint(null);
@@ -1882,8 +2213,46 @@ export default function App() {
               prev.map((a) => (a.id === articleId ? { ...a, read: true } : a)),
             );
           }}
+          onRecordCall={(record, rewardPoints) => {
+            updateGameData((prev) => ({
+              ...prev,
+              restorationPoints: prev.restorationPoints + (rewardPoints || 0),
+              callHistory: [record, ...(prev.callHistory || [])].slice(0, 25),
+            }));
+          }}
+          onTakePhoto={() => {
+            const dataUrl = engineRef.current?.capturePhotoDataUrl() || '';
+            const photo: PhonePhoto = {
+              id: `photo_${Date.now()}`,
+              title: `${AREA_METADATA[currentArea]?.name || 'Aqualand'} Snapshot`,
+              districtLabel: AREA_METADATA[currentArea]?.name || currentArea,
+              timestamp: Date.now(),
+              dataUrl,
+            };
+            setPhonePhotos((prev) => [photo, ...prev].slice(0, 12));
+          }}
+          onUpdatePhoneSettings={(next) => {
+            updateGameData((prev) => ({ ...prev, phoneSettings: next }));
+          }}
           onOpenSpeedArena={() => {
             setGameState('speed_arena');
+          }}
+          onOpenMap={() => {
+            setGameState('map');
+          }}
+          onNavigateToRebuild={(area) => {
+            const meta = AREA_METADATA[area];
+            if (meta) {
+              const targetPos: [number, number, number] = [meta.center[0] - 4, 0, meta.center[2] + 3];
+              setEmergencyWaypoint({
+                pos: targetPos,
+                label: `Rebuild ${meta.name}`,
+                eventId: `rebuild_${area}`,
+              });
+              engineRef.current?.setMissionWaypoint(targetPos, `Rebuild ${meta.name}`);
+              setGameState('playing');
+              showNotice(`GPS locked to ${meta.name} Rebuild Site!`);
+            }
           }}
           onClose={() => setGameState('playing')}
         />
@@ -1901,13 +2270,41 @@ export default function App() {
         />
       )}
 
-      {/* NPC Dialogue */}
+      {/* NPC Dialogue with Voice, Greeting & Town Gossip */}
       {gameState === 'dialogue' && activeNPC && (
         <DialogueBox
           npc={activeNPC}
           textSize={saveData.settings.dialogueTextSize}
+          alreadyGreeted={(saveData.greetedNpcIds || []).includes(activeNPC.id)}
+          masterVolume={saveData.settings.masterVolume}
+          subtitlesEnabled={saveData.settings.subtitlesEnabled}
           onChoiceAction={handleDialogueChoice}
           onLoreTopicAction={handleLoreTopicAction}
+          onGreetAction={(greetedNpc) => {
+            const already = (saveDataRef.current.greetedNpcIds || []).includes(greetedNpc.id);
+            if (!already && greetedNpc.townGossip) {
+              const gossip = greetedNpc.townGossip;
+              recordDiscovery({
+                id: gossip.id,
+                title: gossip.title,
+                speaker: greetedNpc.name,
+                category: 'town_gossip',
+                detail: gossip.detail,
+              });
+              updateGameData((prev) => {
+                const nextGreeted = Array.from(new Set([...(prev.greetedNpcIds || []), greetedNpc.id]));
+                return {
+                  ...prev,
+                  greetedNpcIds: nextGreeted,
+                  restorationPoints: prev.restorationPoints + gossip.rewardPoints,
+                };
+              });
+              if ((saveDataRef.current.greetedNpcIds?.length || 0) + 1 >= 4) {
+                unlockAchievement('gossip_collector');
+              }
+              showNotice(`Town Gossip Unlocked: ${gossip.title} (+${gossip.rewardPoints} RP)`);
+            }
+          }}
           onComplete={() => {
             setActiveNPC(null);
             setGameState('playing');

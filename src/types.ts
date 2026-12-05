@@ -34,6 +34,7 @@ export type GameState =
   | 'ending'
   | 'exit_screen'
   | 'speed_arena'
+  | 'racing'
   | 'phone';
 
 export type AreaId =
@@ -46,7 +47,10 @@ export type AreaId =
   | 'hilltop_reservoir'
   | 'savanna_outpost'
   | 'river_delta'
-  | 'windmill_valley';
+  | 'windmill_valley'
+  | 'fishermans_haven'
+  | 'greenfields'
+  | 'highland_ridge';
 
 export type WeatherType = 'clear' | 'cloudy' | 'light_rain' | 'heavy_rain' | 'morning_mist';
 
@@ -71,6 +75,10 @@ export interface KeyBindings {
   inventory: string;
   map: string;
   journal: string;
+  timeStop?: string;
+  reverseTime?: string;
+  stepUpBoost?: string;
+  phone?: string;
 }
 
 export interface InventoryItem {
@@ -119,7 +127,7 @@ export interface StoryDiscovery {
   chapter: ChapterId;
   title: string;
   detail: string;
-  category?: 'engineering' | 'village_story';
+  category?: 'engineering' | 'village_story' | 'town_gossip';
   speaker?: string;
 }
 
@@ -132,16 +140,102 @@ export interface NewsArticle {
   content: string;
   urgent?: boolean;
   read?: boolean;
+  eventId?: string;
 }
 
 export interface EmergencyDisasterEvent {
   id: string;
   title: string;
   district: string;
-  type: 'robbery' | 'fire' | 'sluice' | 'turbine' | 'pipe';
+  type: 'robbery' | 'fire' | 'sluice' | 'turbine' | 'pipe' | 'wildlife' | 'rebuild' | 'medical';
   pos: [number, number, number];
   description: string;
   resolved: boolean;
+  category?: WorldEventCategory;
+  severity?: 'low' | 'medium' | 'high' | 'critical';
+}
+
+export type WorldEventCategory =
+  | 'emergency'
+  | 'security'
+  | 'wildlife'
+  | 'weather'
+  | 'community'
+  | 'infrastructure'
+  | 'superhero';
+
+export type WorldEventStatus =
+  | 'scheduled'
+  | 'active'
+  | 'reported'
+  | 'dispatched'
+  | 'in_progress'
+  | 'resolved';
+
+export interface WorldEvent {
+  id: string;
+  title: string;
+  description: string;
+  category: WorldEventCategory;
+  status: WorldEventStatus;
+  district: AreaId;
+  districtLabel: string;
+  position: [number, number, number];
+  severity: 'low' | 'medium' | 'high' | 'critical';
+  createdAt: number;
+  responderUnits: string[];
+  rewardPoints: number;
+  linkedInteractiveId?: string;
+}
+
+export interface NPCVoiceProfile {
+  pitch: number;
+  rate: number;
+  timbre:
+    | 'elder_sage'
+    | 'warm_alto'
+    | 'bright_youth'
+    | 'earthy_tenor'
+    | 'crisp_tech'
+    | 'steady_volunteer'
+    | 'deep_historian'
+    | 'heavy_forge'
+    | 'calm_healer'
+    | 'refined_scholar'
+    | 'orchard_alto'
+    | 'mystic_elder'
+    | 'command_warden'
+    | 'coastal_baritone'
+    | 'windmill_tenor'
+    | 'harbor_bass'
+    | 'agronomist_alto'
+    | 'highland_bell';
+}
+
+export interface NPCScheduleSlot {
+  startHour: number;
+  endHour: number;
+  activity: 'sleep' | 'work' | 'lunch' | 'socialize' | 'patrol';
+  indoorBuildingId?: string;
+}
+
+export interface TownGossipEntry {
+  id: string;
+  title: string;
+  detail: string;
+  rewardPoints: number;
+}
+
+export interface NPCPhoneCallScript {
+  greeting: string;
+  topicPrompt: string;
+  asleepLine: string;
+  busyLine: string;
+  replies: {
+    label: string;
+    response: string;
+    rewardPoints?: number;
+  }[];
 }
 
 export interface DialogueChoice {
@@ -176,6 +270,13 @@ export interface NPCData {
   questIdToCheck?: number;
   objectiveOnTalk?: string;
   storyUnlock?: Omit<StoryDiscovery, 'chapter'>;
+  phoneNumber?: string;
+  personality?: string;
+  voiceProfile?: NPCVoiceProfile;
+  greetingLine?: string;
+  townGossip?: TownGossipEntry;
+  schedule?: NPCScheduleSlot[];
+  phoneCallScript?: NPCPhoneCallScript;
 }
 
 export type InteractiveType =
@@ -194,7 +295,9 @@ export type InteractiveType =
   | 'bench'
   | 'crate'
   | 'speed_arena'
-  | 'door';
+  | 'door'
+  | 'rebuild_site'
+  | 'wildlife_shelter';
 
 export interface InteractiveObject {
   id: string;
@@ -207,6 +310,167 @@ export interface InteractiveObject {
   puzzleType?: 'pipe_connect' | 'valve_config' | 'pump_calibrate' | 'water_filter' | 'reservoir_dist';
   requiredMissionId?: number;
   noteContent?: { id: string; title: string; text: string };
+  buildingInteriorId?: string;
+}
+
+export interface BuildingInteriorDef {
+  id: string;
+  name: string;
+  area: AreaId;
+  doorPos: [number, number, number];
+  exitSpawnPos: [number, number, number];
+  roomSize: [number, number, number];
+  wallColor: number;
+  floorColor: number;
+  description: string;
+  residentNpcId?: string;
+  props: Array<{
+    kind: 'desk' | 'bed' | 'shelf' | 'medical_bed' | 'workbench' | 'table' | 'radio' | 'water_jar';
+    offset: [number, number, number];
+    color?: number;
+  }>;
+}
+
+export interface TimeAbilityState {
+  timeStopActive: boolean;
+  timeStopRemainingSec: number;
+  timeStopCooldownSec: number;
+  reverseTimeActive: boolean;
+  reverseTimeCooldownSec: number;
+  snapshotSecondsAvailable: number;
+}
+
+export type RaceMode =
+  | 'championship'
+  | 'city_sprint'
+  | 'circuit'
+  | 'time_trial'
+  | 'elimination'
+  | 'duel'
+  | 'team_relay'
+  | 'battle_spectrum'
+  | 'speed_survival';
+
+export type RaceTrackId =
+  | 'speed_dome'
+  | 'aqualand_city'
+  | 'riverbank_sprint'
+  | 'forest_speedway'
+  | 'mountain_rush'
+  | 'neon_velocity';
+
+export type SpeedsterId =
+  | 'tobi'
+  | 'sonic'
+  | 'flash'
+  | 'reverse_flash'
+  | 'superman'
+  | 'quicksilver'
+  | 'dash'
+  | 'makkari';
+
+export type BattleAbilityId =
+  | 'turbo_burst'
+  | 'energy_shield'
+  | 'time_stop'
+  | 'reverse_time'
+  | 'phase_dash'
+  | 'energy_pulse'
+  | 'rival_draft';
+
+export interface SpeedsterRacerProfile {
+  id: SpeedsterId;
+  name: string;
+  title: string;
+  primaryColor: number;
+  accentColor: number;
+  trailHex: string;
+  baseMaxMph: number;
+  acceleration: number;
+  cornering: number;
+  styleTag: string;
+}
+
+export interface RaceParticipantHud {
+  id: SpeedsterId;
+  name: string;
+  trailHex: string;
+  rank: number;
+  lap: number;
+  totalLaps: number;
+  speedMph: number;
+  progressPct: number;
+  finished: boolean;
+  finishTimeSec?: number;
+  stepUpActive?: boolean;
+  shieldActive?: boolean;
+}
+
+export interface RaceHudState {
+  active: boolean;
+  phase: 'idle' | 'countdown' | 'racing' | 'finished';
+  countdownValue: number;
+  trackId: RaceTrackId;
+  trackName: string;
+  mode: RaceMode;
+  elapsedTimeSec: number;
+  currentLap: number;
+  totalLaps: number;
+  playerRank: number;
+  totalRacers: number;
+  playerSpeedMph: number;
+  stepUpCooldownSec: number;
+  stepUpRemainingSec: number;
+  stepUpActive: boolean;
+  flightLockedHoursRemaining: number;
+  abilityCooldowns: Record<BattleAbilityId, number>;
+  participants: RaceParticipantHud[];
+  winnerName?: string;
+}
+
+export interface RaceBestRecord {
+  trackId: RaceTrackId;
+  bestTimeSec: number;
+  bestRank: number;
+  wins: number;
+}
+
+export interface CallHistoryRecord {
+  id: string;
+  phoneNumber: string;
+  contactName: string;
+  npcId?: string;
+  status: 'answered' | 'busy' | 'asleep' | 'unknown';
+  timestamp: number;
+  summary: string;
+}
+
+export interface PhonePhoto {
+  id: string;
+  title: string;
+  districtLabel: string;
+  timestamp: number;
+  dataUrl: string;
+}
+
+export interface PhoneSettings {
+  pinEnabled: boolean;
+  pinCode: string;
+  ringtone: 'classic' | 'chime' | 'turbo';
+  newsNotifications: boolean;
+  emergencyAlerts: boolean;
+  weatherAlerts: boolean;
+}
+
+export interface CatastrophicStrikeReport {
+  id: string;
+  district: AreaId;
+  districtLabel: string;
+  damagedStructuresCount: number;
+  totalStructuresInZone: number;
+  evacuatedCount: number;
+  respondersDispatched: string[];
+  timestamp: number;
 }
 
 export interface Achievement {
@@ -270,6 +534,7 @@ export interface GameSaveData {
   repairedObjectIds: string[];
   collectedIds: string[];
   talkedNpcIds: string[];
+  greetedNpcIds?: string[];
   playerChoices: PlayerChoiceRecord[];
   discoveries: StoryDiscovery[];
   achievements: Achievement[];
@@ -277,4 +542,8 @@ export interface GameSaveData {
   storyCompleted: boolean;
   endingId?: EndingId;
   timestamp: number;
+  callHistory?: CallHistoryRecord[];
+  phoneSettings?: PhoneSettings;
+  flightLockedUntilHour?: number;
+  raceRecords?: Partial<Record<RaceTrackId, RaceBestRecord>>;
 }

@@ -5,17 +5,30 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   AreaId,
+  BattleAbilityId,
+  BuildingInteriorDef,
+  CatastrophicStrikeReport,
   GameSettings,
   InteractiveObject,
   NPCData,
+  RaceHudState,
+  RaceMode,
+  RaceTrackId,
+  SpeedsterId,
   SurfaceType,
+  TimeAbilityState,
   WeatherType,
 } from '../types';
 import { soundManager } from '../audio/soundManager';
+import { TimeManipulationManager, WorldTimeSnapshot } from './timeManager';
+import { PhysicalRaceManager } from './raceSystem';
+import { BUILDING_INTERIORS, WILDLIFE_SPECS, WildlifeSpec } from './worldCatalog';
 import { createWorldTextures, WorldTextures } from './textures';
 import {
   createBlacksmithForge,
   createBuilding,
+  createBuildingInteriorGroup,
+  createEmergencyVehicleRig,
   createFarmPlots,
   createInstancedLamps,
   createInstancedRocks,
@@ -26,15 +39,18 @@ import {
   createPalaverPavilion,
   createTobiRig,
   createVillageArchway,
+  createWildlifeRig,
   createWoodenBridge,
   groundHeightAt,
+  NPCLimbRig,
   TobiRig,
 } from './models';
 import { INTERACTIVE_OBJECTS, NPCS } from './gameData';
 
 export type InteractTarget =
   | { kind: 'npc'; npc: NPCData }
-  | { kind: 'object'; obj: InteractiveObject };
+  | { kind: 'object'; obj: InteractiveObject }
+  | { kind: 'exit_interior'; buildingName: string };
 
 export interface EngineStateUpdate {
   pos: [number, number, number];
@@ -45,6 +61,7 @@ export interface EngineStateUpdate {
   exhausted: boolean;
   turboActive: boolean;
   flightActive: boolean;
+  flightLockedHoursRemaining: number;
   speedMph: number;
   speedLimitMph: number;
   missionTrailEnabled: boolean;
@@ -53,12 +70,18 @@ export interface EngineStateUpdate {
   prompt: string | null;
   target: InteractTarget | null;
   timeOfDay: number;
+  timeAbilities: TimeAbilityState;
+  raceState: RaceHudState;
+  activeInteriorName: string | null;
 }
 
 export interface GameEngineCallbacks {
   onInteract: (target: InteractTarget) => void;
   onStateTick: (state: EngineStateUpdate) => void;
   onRobberDefeated?: () => void;
+  onNotice?: (message: string) => void;
+  onRaceFinished?: (state: RaceHudState) => void;
+  onAbilityUsed?: (kind: 'time_stop' | 'reverse_time') => void;
 }
 
 interface Collider {
@@ -134,8 +157,37 @@ export class GameEngine {
 
   // World & Entities
   private colliders: Collider[] = [];
-  private npcEntries: { mesh: THREE.Group; data: NPCData; basePos: THREE.Vector3 }[] = [];
+  private buildingGroups: { group: THREE.Group; area: AreaId; center: [number, number] }[] = [];
+  private npcEntries: {
+    mesh: THREE.Group;
+    data: NPCData;
+    basePos: THREE.Vector3;
+    waypoints: THREE.Vector3[];
+    wpIdx: number;
+    walkPhase: number;
+    pauseTimer: number;
+    evacuated: boolean;
+  }[] = [];
   private objEntries: { mesh: THREE.Group; data: InteractiveObject }[] = [];
+  private wildlifeEntries: {
+    mesh: THREE.Group;
+    spec: WildlifeSpec;
+    angle: number;
+  }[] = [];
+  private vehicleEntries: {
+    mesh: THREE.Group;
+    kind: 'police' | 'fire' | 'ambulance';
+    route: [number, number][];
+    routeIdx: number;
+    dispatchTarget: THREE.Vector3 | null;
+    dispatchTimer: number;
+  }[] = [];
+  private interiorRooms: Map<
+    string,
+    { def: BuildingInteriorDef; group: THREE.Group; spawnPos: THREE.Vector3; exitDoorPos: THREE.Vector3 }
+  > = new Map();
+  private activeInteriorId: string | null = null;
+  private disasterDebrisGroup: THREE.Group = new THREE.Group();
   private robbers: { mesh: THREE.Group; pos: THREE.Vector3; vel: THREE.Vector3; defeated: boolean }[] = [];
   private riverMesh!: THREE.Mesh;
   private riverMat!: THREE.MeshStandardMaterial;
@@ -146,6 +198,7 @@ export class GameEngine {
   private streakLines!: THREE.LineSegments;
   private afterimageMeshes: THREE.Mesh[] = [];
   private turboShockRings: THREE.Mesh[] = [];
+  private temporalAuraRing!: THREE.Mesh;
   private posHistory: THREE.Vector3[] = [];
   private missionTrailEnabled = true;
   private missionTargetPos: THREE.Vector3 | null = null;
@@ -155,6 +208,11 @@ export class GameEngine {
   private missionBeaconPillar!: THREE.Mesh;
   private scanRing!: THREE.Mesh;
   private scanRingTimer = 0;
+
+  // Time Manipulation, Race System & Step-Up Flight Lock
+  private timeManager = new TimeManipulationManager();
+  private raceManager!: PhysicalRaceManager;
+  private flightLockHoursRemaining = 0;
 
   // Time & Weather
   private timeOfDay = 9.5; // Start morning 9:30 AM
@@ -395,6 +453,40 @@ export class GameEngine {
     this.missionBeaconPillar.visible = false;
     this.scene.add(this.missionBeaconPillar);
 
+    // Temporal Manipulation Ring around Tobi (Blue for Time Stop, Gold/Cyan for Reverse Time)
+    this.temporalAuraRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1.5, 0.08, 10, 32),
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.85,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    this.temporalAuraRing.rotation.x = Math.PI / 2;
+    this.temporalAuraRing.visible = false;
+    this.scene.add(this.temporalAuraRing);
+
+    this.scene.add(this.disasterDebrisGroup);
+
+    // Initialize Physical 3D Speedster Racing Manager
+    this.raceManager = new PhysicalRaceManager(
+      this.scene,
+      (finalState) => {
+        this.callbacks.onRaceFinished?.(finalState);
+      },
+      (lockHours) => {
+        this.flightLockHoursRemaining = Math.max(this.flightLockHoursRemaining, lockHours);
+        if (this.flightActive) {
+          this.flightActive = false;
+        }
+        this.callbacks.onNotice?.(
+          `Step Up Boost (+300 MPH) engaged! Flight disabled for ${lockHours} in-game hours.`
+        );
+      }
+    );
+
     // Pre-warm shaders when hardware GPU is available
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
@@ -457,8 +549,8 @@ export class GameEngine {
   }
 
   private buildWorld() {
-    // Displaced Terrain Mesh matching groundHeightAt (expanded 320x320)
-    const terrainGeo = new THREE.PlaneGeometry(320, 320, 112, 112);
+    // Displaced Terrain Mesh matching groundHeightAt (expanded 360x360 across all 13 districts)
+    const terrainGeo = new THREE.PlaneGeometry(360, 360, 120, 120);
     terrainGeo.rotateX(-Math.PI / 2);
     const posAttr = terrainGeo.attributes.position;
     for (let i = 0; i < posAttr.count; i++) {
@@ -566,7 +658,7 @@ export class GameEngine {
     this.scene.add(createVillageArchway([15.5, 0, 2], Math.PI / 2, this.textures));
     this.scene.add(createVillageArchway([-41, 0, 2], Math.PI / 2, this.textures));
 
-    // Expanded Village Buildings across Village Centre, Market Quarter & West Bank + Colliders
+    // Expanded Village Buildings across Village Centre, Market Quarter, West Bank & New Communities
     const buildings: {
       pos: [number, number, number];
       w: number;
@@ -575,28 +667,39 @@ export class GameEngine {
       tint: number;
       rot?: number;
       badge?: 'clinic' | 'school' | 'workshop';
+      area: AreaId;
     }[] = [
       // Village Centre
-      { pos: [-11, 0, -10], w: 6.5, h: 3.6, d: 5.5, tint: 0xe6ccb2, rot: 0.2 },
-      { pos: [10.5, 0, -9], w: 7.0, h: 3.8, d: 5.5, tint: 0xdcb996, rot: -0.25 },
-      { pos: [-10, 0, -22], w: 6.0, h: 3.5, d: 5.0, tint: 0xd4a373, rot: 0.1 },
-      { pos: [6, 0, -23], w: 5.5, h: 3.2, d: 5.0, tint: 0xead2ac, rot: -0.1 },
-      { pos: [-14, 0, 12], w: 5.4, h: 3.2, d: 4.8, tint: 0xdeb887, rot: 0.35 },
-      { pos: [-3, 0, -30], w: 6.2, h: 3.5, d: 4.8, tint: 0xe3c6a8, rot: 0 },
+      { pos: [-11, 0, -10], w: 6.5, h: 3.6, d: 5.5, tint: 0xe6ccb2, rot: 0.2, area: 'village_centre' },
+      { pos: [10.5, 0, -9], w: 7.0, h: 3.8, d: 5.5, tint: 0xdcb996, rot: -0.25, area: 'village_centre' },
+      { pos: [-10, 0, -22], w: 6.0, h: 3.5, d: 5.0, tint: 0xd4a373, rot: 0.1, area: 'village_centre' },
+      { pos: [6, 0, -23], w: 5.5, h: 3.2, d: 5.0, tint: 0xead2ac, rot: -0.1, area: 'village_centre' },
+      { pos: [-14, 0, 12], w: 5.4, h: 3.2, d: 4.8, tint: 0xdeb887, rot: 0.35, area: 'village_centre' },
+      { pos: [-3, 0, -30], w: 6.2, h: 3.5, d: 4.8, tint: 0xe3c6a8, rot: 0, area: 'village_centre' },
       // Oja Market Quarter
-      { pos: [44, 0, -4], w: 6.4, h: 3.7, d: 5.4, tint: 0xd9b38c, rot: -0.25 },
-      { pos: [49, 0, 15], w: 6.0, h: 3.5, d: 5.5, tint: 0xe6ccb2, rot: -Math.PI / 2 },
-      { pos: [31, 0, 31], w: 6.8, h: 3.6, d: 5.2, tint: 0xd4a373, rot: Math.PI },
+      { pos: [44, 0, -4], w: 6.4, h: 3.7, d: 5.4, tint: 0xd9b38c, rot: -0.25, area: 'market_quarter' },
+      { pos: [49, 0, 15], w: 6.0, h: 3.5, d: 5.5, tint: 0xe6ccb2, rot: -Math.PI / 2, area: 'market_quarter' },
+      { pos: [31, 0, 31], w: 6.8, h: 3.6, d: 5.2, tint: 0xd4a373, rot: Math.PI, area: 'market_quarter' },
       // West Bank School, Health Clinic & Grandfather's Old Workshop
-      { pos: [-52, 0, -12], w: 7.5, h: 3.8, d: 5.8, tint: 0xf1f5f9, rot: 0, badge: 'clinic' },
-      { pos: [-59, 0, 18], w: 8.5, h: 4.0, d: 6.2, tint: 0xf5deb3, rot: Math.PI - 0.1, badge: 'school' },
-      { pos: [-66, 0, -19], w: 6.2, h: 3.4, d: 5.2, tint: 0xc29b70, rot: 0.35, badge: 'workshop' },
-      { pos: [-43, 0, -11], w: 5.2, h: 3.1, d: 4.6, tint: 0xe3c6a8, rot: -0.25 },
+      { pos: [-52, 0, -12], w: 7.5, h: 3.8, d: 5.8, tint: 0xf1f5f9, rot: 0, badge: 'clinic', area: 'west_orchard' },
+      { pos: [-59, 0, 18], w: 8.5, h: 4.0, d: 6.2, tint: 0xf5deb3, rot: Math.PI - 0.1, badge: 'school', area: 'west_orchard' },
+      { pos: [-66, 0, -19], w: 6.2, h: 3.4, d: 5.2, tint: 0xc29b70, rot: 0.35, badge: 'workshop', area: 'west_orchard' },
+      { pos: [-43, 0, -11], w: 5.2, h: 3.1, d: 4.6, tint: 0xe3c6a8, rot: -0.25, area: 'west_orchard' },
+      // Fisherman's Haven
+      { pos: [-26, 0, 108], w: 6.2, h: 3.3, d: 5.0, tint: 0xdbeafe, rot: 0, area: 'fishermans_haven' },
+      { pos: [-14, 0, 118], w: 5.6, h: 3.0, d: 4.8, tint: 0xe2e8f0, rot: -0.4, area: 'fishermans_haven' },
+      // Greenfields Agricultural Belt
+      { pos: [50, 0, -56], w: 7.4, h: 3.6, d: 5.2, tint: 0xdcfce7, rot: 0, area: 'greenfields' },
+      { pos: [62, 0, -42], w: 6.4, h: 3.2, d: 4.8, tint: 0xecfccb, rot: -0.3, area: 'greenfields' },
+      // Highland Ridge Overlook
+      { pos: [65, 5, -81], w: 6.5, h: 3.9, d: 5.4, tint: 0xe0e7ff, rot: 0, area: 'highland_ridge' },
+      { pos: [74, 5, -69], w: 5.4, h: 3.2, d: 4.6, tint: 0xe2e8f0, rot: -0.5, area: 'highland_ridge' },
     ];
     for (const b of buildings) {
       const built = createBuilding(b.pos, b.w, b.h, b.d, b.tint, this.textures, b.rot || 0, b.badge);
       this.scene.add(built.group);
       this.windowMaterials.push(...built.windowMaterials);
+      this.buildingGroups.push({ group: built.group, area: b.area, center: [b.pos[0], b.pos[2]] });
       this.colliders.push({
         x: b.pos[0],
         z: b.pos[2],
@@ -604,6 +707,53 @@ export class GameEngine {
         halfD: b.d / 2 + 0.6,
       });
     }
+
+    // Southern Fisherman's Haven Harbor Pier & Boat
+    const pierDeck = new THREE.Mesh(
+      new THREE.BoxGeometry(8, 0.35, 16),
+      new THREE.MeshStandardMaterial({ map: this.textures.woodPlank, roughness: 0.78 }),
+    );
+    pierDeck.position.set(-24, groundHeightAt(-24, 122) + 0.35, 122);
+    pierDeck.receiveShadow = true;
+    this.scene.add(pierDeck);
+
+    const seaWater = new THREE.Mesh(
+      new THREE.PlaneGeometry(120, 50),
+      this.riverMat,
+    );
+    seaWater.rotation.x = -Math.PI / 2;
+    seaWater.position.set(-24, -0.35, 146);
+    this.scene.add(seaWater);
+
+    // Highland Ridge Brass Bell Pavilion
+    const bellArch = new THREE.Mesh(
+      new THREE.TorusGeometry(2.1, 0.18, 10, 20, Math.PI),
+      new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 }),
+    );
+    bellArch.position.set(63, groundHeightAt(63, -71) + 1.8, -71);
+    this.scene.add(bellArch);
+    const brassBell = new THREE.Mesh(
+      new THREE.ConeGeometry(0.55, 0.85, 16),
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.85, roughness: 0.2 }),
+    );
+    brassBell.position.set(63, groundHeightAt(63, -71) + 3.2, -71);
+    this.scene.add(brassBell);
+
+    // Greenfields Solar Greenhouse Domes
+    [48, 59].forEach((gx) => {
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(2.6, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+        new THREE.MeshStandardMaterial({
+          color: 0xa7f3d0,
+          transparent: true,
+          opacity: 0.45,
+          roughness: 0.15,
+          metalness: 0.2,
+        }),
+      );
+      dome.position.set(gx, groundHeightAt(gx, -44), -44);
+      this.scene.add(dome);
+    });
 
     // Oja Market Quarter Stalls, Forge & Palaver Pavilion
     const stalls: { pos: [number, number, number]; a: number; b: number; rot: number }[] = [
@@ -643,14 +793,75 @@ export class GameEngine {
     createInstancedTrees(this.scene);
     createInstancedRocks(this.scene);
 
-    // Spawn all NPCs
+    // Build 6 Enterable Building Interiors at elevated y=200 space
+    BUILDING_INTERIORS.forEach((def, idx) => {
+      const offsetX = idx * 32;
+      const roomGroup = createBuildingInteriorGroup(def, this.textures, 200);
+      roomGroup.position.set(offsetX, 200, 0);
+      this.scene.add(roomGroup);
+      this.interiorRooms.set(def.id, {
+        def,
+        group: roomGroup,
+        spawnPos: new THREE.Vector3(offsetX, 200.05, def.roomSize[2] * 0.25),
+        exitDoorPos: new THREE.Vector3(offsetX, 200.05, def.roomSize[2] * 0.5 - 0.5),
+      });
+    });
+
+    // Spawn all NPCs with walkable obstacle-avoiding patrol loops
     for (const npc of NPCS) {
       const mesh = createNPCModel(npc, this.textures);
       this.scene.add(mesh);
+      const base = mesh.position.clone();
+      const waypoints = [
+        new THREE.Vector3(base.x, base.y, base.z),
+        new THREE.Vector3(base.x + 2.6, base.y, base.z + 1.8),
+        new THREE.Vector3(base.x + 1.8, base.y, base.z - 2.4),
+        new THREE.Vector3(base.x - 2.2, base.y, base.z - 1.2),
+      ].map((wp) => {
+        const [cx, cz] = this.resolveCollisions(wp.x, wp.z);
+        return new THREE.Vector3(cx, groundHeightAt(cx, cz), cz);
+      });
       this.npcEntries.push({
         mesh,
         data: npc,
-        basePos: mesh.position.clone(),
+        basePos: base,
+        waypoints,
+        wpIdx: 1,
+        walkPhase: Math.random() * Math.PI * 2,
+        pauseTimer: 0.5 + Math.random() * 2,
+        evacuated: false,
+      });
+    }
+
+    // Spawn Wildlife entities (Lion, Tiger, Antelopes, Emerald Python)
+    for (const spec of WILDLIFE_SPECS) {
+      const wMesh = createWildlifeRig(spec);
+      this.scene.add(wMesh);
+      this.wildlifeEntries.push({
+        mesh: wMesh,
+        spec,
+        angle: Math.random() * Math.PI * 2,
+      });
+    }
+
+    // Spawn Emergency & Village Patrol Vehicles
+    const vehicleConfigs: Array<{ kind: 'police' | 'fire' | 'ambulance'; route: [number, number][] }> = [
+      { kind: 'police', route: [[0, 2], [28, 2], [32, 16], [12, 2], [-18, 2]] },
+      { kind: 'fire', route: [[14, -12], [28, -14], [52, -4], [64, 6], [24, -12]] },
+      { kind: 'ambulance', route: [[-46, 2], [-56, 2], [-44, 14], [-36, 2]] },
+    ];
+    for (const vc of vehicleConfigs) {
+      const vMesh = createEmergencyVehicleRig(vc.kind);
+      const [sx, sz] = vc.route[0];
+      vMesh.position.set(sx, groundHeightAt(sx, sz), sz);
+      this.scene.add(vMesh);
+      this.vehicleEntries.push({
+        mesh: vMesh,
+        kind: vc.kind,
+        route: vc.route,
+        routeIdx: 1,
+        dispatchTarget: null,
+        dispatchTimer: 0,
       });
     }
 
@@ -770,6 +981,13 @@ export class GameEngine {
   }
 
   public toggleFlightMode(): boolean {
+    if (this.flightLockHoursRemaining > 0.05) {
+      this.flightActive = false;
+      this.callbacks.onNotice?.(
+        `Flight disabled after Step Up Boost (${this.flightLockHoursRemaining.toFixed(1)}h remaining)`
+      );
+      return false;
+    }
     this.flightActive = !this.flightActive;
     soundManager.playFlightWhoosh(this.flightActive);
     if (this.flightActive) {
@@ -781,6 +999,98 @@ export class GameEngine {
       this.isGrounded = false;
     }
     return this.flightActive;
+  }
+
+  public getFlightLockHours(): number {
+    return this.flightLockHoursRemaining;
+  }
+
+  public setFlightLockHours(hours: number) {
+    this.flightLockHoursRemaining = Math.max(0, hours);
+    if (this.flightLockHoursRemaining > 0 && this.flightActive) {
+      this.flightActive = false;
+    }
+  }
+
+  public toggleTimeStop(): boolean {
+    const res = this.timeManager.toggleTimeStop();
+    if (res.activated) {
+      soundManager.playTimeStop(true);
+      this.callbacks.onAbilityUsed?.('time_stop');
+      this.callbacks.onNotice?.('TIME STOP ACTIVATED (10s) — World frozen!');
+      return true;
+    }
+    if (res.deactivated) {
+      soundManager.playTimeStop(false);
+      this.callbacks.onNotice?.('Time Stop ended.');
+      return false;
+    }
+    if (res.reason) {
+      this.callbacks.onNotice?.(res.reason);
+    }
+    return false;
+  }
+
+  public triggerReverseTime(): boolean {
+    const res = this.timeManager.triggerReverseTime();
+    if (res.started) {
+      soundManager.playReverseTime();
+      this.callbacks.onAbilityUsed?.('reverse_time');
+      this.callbacks.onNotice?.('REVERSE TIME — Rewinding reversible world events!');
+      return true;
+    }
+    if (res.reason) {
+      this.callbacks.onNotice?.(res.reason);
+    }
+    return false;
+  }
+
+  public enterInterior(interiorId: string): boolean {
+    const room = this.interiorRooms.get(interiorId);
+    if (!room) return false;
+    this.activeInteriorId = interiorId;
+    this.flightActive = false;
+    this.turboActive = false;
+    this.tobiVel.set(0, 0, 0);
+    this.tobiPos.copy(room.spawnPos);
+    this.tobi.root.position.copy(this.tobiPos);
+    soundManager.playClick();
+    this.callbacks.onNotice?.(`Entered ${room.def.name}`);
+    return true;
+  }
+
+  public exitInterior(): boolean {
+    if (!this.activeInteriorId) return false;
+    const room = this.interiorRooms.get(this.activeInteriorId);
+    this.activeInteriorId = null;
+    if (room) {
+      const [ex, , ez] = room.def.exitSpawnPos;
+      this.tobiPos.set(ex, groundHeightAt(ex, ez), ez);
+      this.tobi.root.position.copy(this.tobiPos);
+    }
+    soundManager.playClick();
+    this.callbacks.onNotice?.('Stepped back outside to Aqualand.');
+    return true;
+  }
+
+  public startPhysicalRace(trackId: RaceTrackId, mode: RaceMode, rivalIds: SpeedsterId[]) {
+    this.activeInteriorId = null;
+    this.paused = false;
+    this.raceManager.startRace(trackId, mode, rivalIds, this.flightLockHoursRemaining);
+  }
+
+  public stopPhysicalRace() {
+    this.raceManager.stopRace();
+    this.camera.fov = this.settings.cameraFov;
+    this.camera.updateProjectionMatrix();
+  }
+
+  public triggerRaceStepUp() {
+    return this.raceManager.triggerStepUpBoost();
+  }
+
+  public triggerRaceAbility(id: BattleAbilityId) {
+    return this.raceManager.triggerAbility(id);
   }
 
   public setWorldState(
@@ -861,6 +1171,15 @@ export class GameEngine {
     return this.flashlightOn;
   }
 
+  public capturePhotoDataUrl(): string {
+    try {
+      this.renderer.render(this.scene, this.camera);
+      return this.renderer.domElement.toDataURL('image/jpeg', 0.8);
+    } catch {
+      return '';
+    }
+  }
+
   public triggerScanPulse() {
     this.scanRingTimer = 1.2;
     this.scanRing.visible = true;
@@ -868,21 +1187,26 @@ export class GameEngine {
     soundManager.playScanPulse();
   }
 
-  public triggerNuclearBlast(target: string) {
-    const targetCoords: Record<string, [number, number]> = {
-      'Village Centre Square': [0, -4],
-      'Oja Market Quarter': [32, 14],
-      'Savanna Wildlife Outpost': [70, 10],
-      'River Delta Wetlands': [-35, 85],
-      'Windmill Valley Power Station': [-60, -55],
-      'Hilltop Reservoir': [0, -64],
+  public triggerNuclearBlast(target: string): CatastrophicStrikeReport {
+    const targetCoords: Record<string, { pos: [number, number]; area: AreaId }> = {
+      'Village Centre Square': { pos: [0, -4], area: 'village_centre' },
+      'Oja Market Quarter': { pos: [32, 14], area: 'market_quarter' },
+      'Savanna Wildlife Outpost': { pos: [70, 10], area: 'savanna_outpost' },
+      'River Delta Wetlands': { pos: [-35, 85], area: 'river_delta' },
+      'Windmill Valley Power Station': { pos: [-60, -55], area: 'windmill_valley' },
+      'Hilltop Reservoir': { pos: [0, -64], area: 'hilltop_reservoir' },
+      "Fisherman's Haven Coast": { pos: [-24, 114], area: 'fishermans_haven' },
+      'Greenfields Belt': { pos: [54, -48], area: 'greenfields' },
+      'Highland Ridge': { pos: [66, -74], area: 'highland_ridge' },
     };
-    const [tx, tz] = targetCoords[target] || [0, 0];
+    const info = targetCoords[target] || { pos: [0, -4], area: 'village_centre' as AreaId };
+    const [tx, tz] = info.pos;
     const blastPos = new THREE.Vector3(tx, groundHeightAt(tx, tz), tz);
 
-    const blastGeo = new THREE.SphereGeometry(6, 24, 24);
+    // Expanding thermal shock dome + crater scorch mark + rubble blocks
+    const blastGeo = new THREE.SphereGeometry(5, 24, 24);
     const blastMat = new THREE.MeshBasicMaterial({
-      color: 0xff5500,
+      color: 0xff6b00,
       transparent: true,
       opacity: 0.95,
       blending: THREE.AdditiveBlending,
@@ -891,31 +1215,193 @@ export class GameEngine {
     blast.position.copy(blastPos);
     this.scene.add(blast);
 
-    this.camShake = 1.2;
-    soundManager.playSonicBurst(true);
+    const ringGeo = new THREE.TorusGeometry(4, 0.45, 10, 32);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+    });
+    const shockRing = new THREE.Mesh(ringGeo, ringMat);
+    shockRing.rotation.x = Math.PI / 2;
+    shockRing.position.set(tx, blastPos.y + 0.5, tz);
+    this.scene.add(shockRing);
+
+    const scorchDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(14, 24),
+      new THREE.MeshStandardMaterial({
+        color: 0x1c1917,
+        roughness: 0.98,
+        transparent: true,
+        opacity: 0.78,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+      }),
+    );
+    scorchDisc.rotation.x = -Math.PI / 2;
+    scorchDisc.position.set(tx, blastPos.y + 0.06, tz);
+    this.disasterDebrisGroup.add(scorchDisc);
+
+    // Spawn rubble debris blocks around impact crater
+    const rubbleGeo = new THREE.DodecahedronGeometry(0.65, 0);
+    const rubbleMat = new THREE.MeshStandardMaterial({ color: 0x44403c, roughness: 0.95 });
+    for (let i = 0; i < 14; i++) {
+      const ang = (i / 14) * Math.PI * 2 + Math.random() * 0.3;
+      const rad = 4 + Math.random() * 14;
+      const rx = tx + Math.cos(ang) * rad;
+      const rz = tz + Math.sin(ang) * rad;
+      const piece = new THREE.Mesh(rubbleGeo, rubbleMat);
+      piece.position.set(rx, groundHeightAt(rx, rz) + 0.3, rz);
+      piece.rotation.set(Math.random(), Math.random(), Math.random());
+      piece.scale.set(0.8 + Math.random() * 1.1, 0.5 + Math.random() * 0.7, 0.8 + Math.random() * 1.1);
+      this.disasterDebrisGroup.add(piece);
+    }
+
+    this.camShake = 1.6;
+    soundManager.playStrikeShockwave();
+    soundManager.playEmergencySiren();
 
     let t = 0;
     const animateBlast = () => {
+      if (this.disposed) return;
       t += 0.05;
-      const s = 1 + t * 12;
-      blast.scale.set(s, s * 1.5, s);
-      blast.position.y += t * 1.5;
-      blastMat.opacity = Math.max(0, 0.95 - t * 0.15);
+      const s = 1 + t * 11;
+      blast.scale.set(s, s * 1.4, s);
+      blast.position.y += t * 1.1;
+      blastMat.opacity = Math.max(0, 0.95 - t * 0.16);
+      const rs = 1 + t * 14;
+      shockRing.scale.set(rs, rs, 1);
+      ringMat.opacity = Math.max(0, 0.9 - t * 0.18);
       if (t < 6) {
         requestAnimationFrame(animateBlast);
       } else {
         this.scene.remove(blast);
+        this.scene.remove(shockRing);
         blastGeo.dispose();
         blastMat.dispose();
+        ringGeo.dispose();
+        ringMat.dispose();
       }
     };
     animateBlast();
 
+    // Physically damage ~55% of buildings in that district (tilted, scorched, slumped)
+    const zoneBuildings = this.buildingGroups.filter(
+      (b) => b.area === info.area || Math.hypot(b.center[0] - tx, b.center[1] - tz) < 36
+    );
+    let damagedCount = 0;
+    zoneBuildings.forEach((b, idx) => {
+      if (idx % 2 === 0 || damagedCount < Math.ceil(zoneBuildings.length * 0.55)) {
+        const meta = b.group.userData.buildingMeta;
+        if (meta && !meta.damaged) {
+          meta.damaged = true;
+          b.group.rotation.z = (idx % 2 === 0 ? 1 : -1) * 0.14;
+          b.group.rotation.x = 0.07;
+          b.group.position.y -= 0.35;
+          if (meta.wallsMesh?.material instanceof THREE.MeshStandardMaterial) {
+            meta.wallsMesh.material.color.setHex(0x3b2f2f);
+          }
+          if (meta.roofMesh) {
+            meta.roofMesh.rotation.z = (idx % 2 === 0 ? -0.25 : 0.25);
+            meta.roofMesh.position.y -= 0.4;
+          }
+          damagedCount++;
+        }
+      }
+    });
+
+    // Safe non-lethal NPC evacuation: relocate nearby citizens smoothly to safe shelter zone!
+    let evacuatedCount = 0;
     for (const n of this.npcEntries) {
-      if (n.mesh.position.distanceTo(blastPos) < 35) {
-        n.mesh.position.y -= 5;
+      if (n.mesh.position.distanceTo(blastPos) < 42) {
+        n.evacuated = true;
+        const safeAngle = evacuatedCount * 0.9;
+        const sx = -2 + Math.cos(safeAngle) * 7;
+        const sz = 24 + Math.sin(safeAngle) * 5;
+        n.mesh.position.set(sx, groundHeightAt(sx, sz), sz);
+        evacuatedCount++;
       }
     }
+
+    // Dispatch Emergency Responders to the impacted zone!
+    const responders: string[] = [];
+    for (const v of this.vehicleEntries) {
+      v.dispatchTarget = blastPos.clone();
+      v.dispatchTimer = 26;
+      responders.push(
+        v.kind === 'police'
+          ? 'Aqualand Police Cruiser'
+          : v.kind === 'fire'
+          ? 'Aqualand Fire Rescue'
+          : 'Health Post Ambulance'
+      );
+    }
+
+    // Spawn 2 interactive Rebuild Sites so the district can be restored back!
+    const rebuildPositions: [number, number][] = [
+      [tx - 4, tz + 3],
+      [tx + 5, tz - 3],
+    ];
+    rebuildPositions.forEach(([rx, rz], idx) => {
+      const rebuildId = `rebuild_${info.area}_${Date.now()}_${idx}`;
+      const rebuildObj: InteractiveObject = {
+        id: rebuildId,
+        name: `${target} Structural Rebuild Site #${idx + 1}`,
+        type: 'rebuild_site',
+        area: info.area,
+        position: [rx, 0, rz],
+        status: 'damaged',
+        prompt: `Press E to rebuild ${target} Structure #${idx + 1}`,
+      };
+      const mesh = createInteractiveProp(rebuildObj, this.textures);
+      this.scene.add(mesh);
+      this.objEntries.push({ mesh, data: rebuildObj });
+    });
+
+    return {
+      id: `strike_${Date.now()}`,
+      district: info.area,
+      districtLabel: target,
+      damagedStructuresCount: damagedCount,
+      totalStructuresInZone: Math.max(1, zoneBuildings.length),
+      evacuatedCount,
+      respondersDispatched: responders,
+      timestamp: Date.now(),
+    };
+  }
+
+  public restoreDamagedDistrict(area: AreaId) {
+    for (const b of this.buildingGroups) {
+      if (b.area === area) {
+        const meta = b.group.userData.buildingMeta;
+        if (meta && meta.damaged) {
+          meta.damaged = false;
+          b.group.position.copy(meta.originalPos);
+          b.group.rotation.set(0, meta.originalRotY, 0);
+          if (meta.wallsMesh?.material instanceof THREE.MeshStandardMaterial) {
+            meta.wallsMesh.material.color.setHex(meta.originalColor);
+          }
+          if (meta.roofMesh) {
+            meta.roofMesh.rotation.z = 0;
+            meta.roofMesh.position.y += 0.4;
+          }
+        }
+      }
+    }
+    // Clear debris & return evacuated NPCs home
+    while (this.disasterDebrisGroup.children.length > 0) {
+      const c = this.disasterDebrisGroup.children[0] as THREE.Mesh;
+      c.geometry?.dispose();
+      this.disasterDebrisGroup.remove(c);
+    }
+    for (const n of this.npcEntries) {
+      if (n.evacuated) {
+        n.evacuated = false;
+        n.mesh.position.copy(n.basePos);
+      }
+    }
+    soundManager.playSuccess();
+    this.callbacks.onNotice?.('District buildings & community restored cleanly!');
   }
 
   public toggleMissionTrail(): boolean {
@@ -936,9 +1422,13 @@ export class GameEngine {
 
   public advanceTime(hours: number) {
     this.timeOfDay = (this.timeOfDay + hours) % 24;
+    if (this.flightLockHoursRemaining > 0) {
+      this.flightLockHoursRemaining = Math.max(0, this.flightLockHoursRemaining - hours);
+    }
   }
 
   public teleportTo(x: number, z: number) {
+    this.activeInteriorId = null;
     this.tobiPos.set(x, groundHeightAt(x, z), z);
     this.tobiVel.set(0, 0, 0);
     this.posHistory = [];
@@ -957,16 +1447,34 @@ export class GameEngine {
     this.shiftHeld = e.shiftKey;
     if (this.paused) return;
 
+    // Race-mode specific shortcuts
+    if (this.raceManager.active) {
+      if (e.code === 'KeyB' && !e.repeat) {
+        this.raceManager.triggerStepUpBoost();
+      } else if (e.code === 'Digit1' && !e.repeat) this.raceManager.triggerAbility('turbo_burst');
+      else if (e.code === 'Digit2' && !e.repeat) this.raceManager.triggerAbility('energy_shield');
+      else if (e.code === 'Digit3' && !e.repeat) this.raceManager.triggerAbility('time_stop');
+      else if (e.code === 'Digit4' && !e.repeat) this.raceManager.triggerAbility('reverse_time');
+      else if (e.code === 'Digit5' && !e.repeat) this.raceManager.triggerAbility('phase_dash');
+      else if (e.code === 'Digit6' && !e.repeat) this.raceManager.triggerAbility('energy_pulse');
+      else if (e.code === 'Digit7' && !e.repeat) this.raceManager.triggerAbility('rival_draft');
+      return;
+    }
+
     const kb = this.settings.keyBindings;
     if (e.code === kb.flashlight && !e.repeat) {
       this.toggleFlashlight();
+    } else if ((e.code === (kb.timeStop || 'KeyI')) && !e.repeat) {
+      this.toggleTimeStop();
+    } else if ((e.code === (kb.reverseTime || 'KeyO')) && !e.repeat) {
+      this.triggerReverseTime();
     } else if (e.code === 'KeyF' && !e.repeat) {
       // Punch, kick & launch nearby armed robbers
       for (const r of this.robbers) {
         if (!r.defeated && r.mesh.position.distanceTo(this.tobiPos) < 3.2) {
           r.defeated = true;
           r.vel.set((Math.random() - 0.5) * 22, 18, (Math.random() - 0.5) * 22);
-          soundManager.playSuccess();
+          soundManager.playCombatHit(true);
           this.callbacks.onRobberDefeated?.();
           break;
         }
@@ -974,14 +1482,24 @@ export class GameEngine {
     } else if (e.code === kb.runToggle && !e.repeat) {
       this.toggleRunMode();
       soundManager.playClick();
-    } else if (e.code === kb.turboToggle && !e.repeat) {
+    } else if (e.code === kb.turboToggle && !e.repeat && !this.activeInteriorId) {
       this.toggleTurboMode();
-    } else if (e.code === kb.flightToggle && !e.repeat) {
+    } else if (e.code === kb.flightToggle && !e.repeat && !this.activeInteriorId) {
       this.toggleFlightMode();
     } else if (e.code === kb.missionTrailToggle && !e.repeat) {
       this.toggleMissionTrail();
     } else if (e.code === kb.interact && this.currentTarget && !e.repeat) {
-      this.callbacks.onInteract(this.currentTarget);
+      if (this.currentTarget.kind === 'exit_interior') {
+        this.exitInterior();
+      } else if (
+        this.currentTarget.kind === 'object' &&
+        this.currentTarget.obj.type === 'door' &&
+        this.currentTarget.obj.buildingInteriorId
+      ) {
+        this.enterInterior(this.currentTarget.obj.buildingInteriorId);
+      } else {
+        this.callbacks.onInteract(this.currentTarget);
+      }
     } else if (e.code === kb.jump && this.isGrounded && !this.flightActive) {
       this.verticalVel = 7.4;
       this.isGrounded = false;
@@ -1046,8 +1564,21 @@ export class GameEngine {
   }
 
   private resolveCollisions(nextX: number, nextZ: number): [number, number] {
-    let rx = THREE.MathUtils.clamp(nextX, -118, 118);
-    let rz = THREE.MathUtils.clamp(nextZ, -105, 105);
+    if (this.activeInteriorId) {
+      const room = this.interiorRooms.get(this.activeInteriorId);
+      if (room) {
+        const cx = room.spawnPos.x;
+        const hw = room.def.roomSize[0] * 0.5 - 0.7;
+        const hd = room.def.roomSize[2] * 0.5 - 0.7;
+        return [
+          THREE.MathUtils.clamp(nextX, cx - hw, cx + hw),
+          THREE.MathUtils.clamp(nextZ, -hd, hd),
+        ];
+      }
+    }
+
+    let rx = THREE.MathUtils.clamp(nextX, -145, 145);
+    let rz = THREE.MathUtils.clamp(nextZ, -110, 132);
     const radius = 0.55;
 
     // Allow flying cleanly over rooftops & tanks when airborne above 4.2m
@@ -1104,7 +1635,7 @@ export class GameEngine {
     const sprinting = wantsSprint && isMoving && !this.exhausted && this.stamina > 0;
     this.isCurrentlyRunning = sprinting || (this.turboActive && isMoving);
     const turboTargetUnits = (this.maxTurboSpeedMph / 2000.0) * 175.0;
-    const targetSpeed = this.turboActive
+    const targetSpeed = this.turboActive && !this.activeInteriorId
       ? turboTargetUnits
       : this.flightActive
       ? sprinting
@@ -1145,9 +1676,9 @@ export class GameEngine {
     this.tobiPos.x = nx;
     this.tobiPos.z = nz;
 
-    // Ground height & bridge deck elevation
-    let groundY = groundHeightAt(nx, nz);
-    if (Math.abs(nz - 2) < 1.9 && nx > -40 && nx < -24) {
+    // Ground height, interior floor & bridge deck elevation
+    let groundY = this.activeInteriorId ? 200.05 : groundHeightAt(nx, nz);
+    if (!this.activeInteriorId && Math.abs(nz - 2) < 1.9 && nx > -40 && nx < -24) {
       groundY = Math.max(groundY, 0.59); // bridge deck surface
     }
 
@@ -1449,9 +1980,15 @@ export class GameEngine {
     }
   }
 
-  private updateEnvironment(dt: number) {
-    // Gentle progression of time of day (1 real minute = ~1 game hour)
-    this.timeOfDay = (this.timeOfDay + dt * 0.02) % 24;
+  private updateEnvironment(dt: number, freezeWorld = false) {
+    if (!freezeWorld) {
+      // Gentle progression of time of day (1 real minute = ~1 game hour)
+      const deltaHours = dt * 0.02;
+      this.timeOfDay = (this.timeOfDay + deltaHours) % 24;
+      if (this.flightLockHoursRemaining > 0) {
+        this.flightLockHoursRemaining = Math.max(0, this.flightLockHoursRemaining - deltaHours);
+      }
+    }
 
     // Sun angle from 6am (sunrise) to 6pm (sunset)
     const dayAngle = ((this.timeOfDay - 6) / 12) * Math.PI;
@@ -1495,6 +2032,22 @@ export class GameEngine {
 
     for (const wm of this.windowMaterials) {
       wm.emissiveIntensity = isNight ? 0.9 : 0.12;
+    }
+
+    // Temporal Aura Ring around Tobi when Time Stop or Reverse Time is active
+    if (this.timeManager.timeStopActive || this.timeManager.reverseTimeActive) {
+      this.temporalAuraRing.visible = true;
+      this.temporalAuraRing.position.set(this.tobiPos.x, this.tobiPos.y + 0.35, this.tobiPos.z);
+      const rMat = this.temporalAuraRing.material as THREE.MeshBasicMaterial;
+      rMat.color.setHex(this.timeManager.timeStopActive ? 0x38bdf8 : 0xfacc15);
+      this.temporalAuraRing.rotation.z += dt * 4.5;
+    } else {
+      this.temporalAuraRing.visible = false;
+    }
+
+    if (freezeWorld) {
+      // Freeze river, rain, water particles, NPCs, wildlife & vehicles completely!
+      return;
     }
 
     // River water animation & quality color interpolation
@@ -1544,7 +2097,7 @@ export class GameEngine {
     animateSpray(this.leakParticles);
     animateSpray(this.cleanWaterParticles);
 
-    // Animate NPCs (idle rotation toward Tobi when close + spinning pump flywheel)
+    // Living Walking NPCs (obstacle-avoiding patrol, articulated limb swing, daily schedules & greeting face-turn)
     const elapsed = this.clock.elapsedTime;
     for (const n of this.npcEntries) {
       const marker = n.mesh.getObjectByName('npc_marker');
@@ -1552,10 +2105,123 @@ export class GameEngine {
         marker.position.y = 2.45 + Math.sin(elapsed * 2.5) * 0.08;
         marker.rotation.y += dt * 1.4;
       }
-      const dist = n.mesh.position.distanceTo(this.tobiPos);
-      if (dist < 6.0) {
+
+      const distToTobi = n.mesh.position.distanceTo(this.tobiPos);
+      const rig = n.mesh.userData.rig as NPCLimbRig | undefined;
+
+      // Check schedule: if sleeping indoors inside an enterable room, place inside at night
+      const hour = this.timeOfDay;
+      const sleepSlot = n.data.schedule?.find((s) => {
+        if (s.activity !== 'sleep' || !s.indoorBuildingId) return false;
+        return s.startHour > s.endHour
+          ? hour >= s.startHour || hour < s.endHour
+          : hour >= s.startHour && hour < s.endHour;
+      });
+      if (sleepSlot && sleepSlot.indoorBuildingId && !n.evacuated) {
+        const room = this.interiorRooms.get(sleepSlot.indoorBuildingId);
+        if (room) {
+          n.mesh.position.set(room.spawnPos.x - 1.6, 200.05, -room.def.roomSize[2] * 0.15);
+          if (rig) {
+            rig.leftLeg.rotation.x = 0;
+            rig.rightLeg.rotation.x = 0;
+            rig.leftArm.rotation.x = 0;
+            rig.rightArm.rotation.x = 0;
+          }
+          continue;
+        }
+      }
+
+      if (distToTobi < 4.8 && !this.activeInteriorId) {
+        // Pause walking and turn warmly toward Tobi
         const angle = Math.atan2(this.tobiPos.x - n.mesh.position.x, this.tobiPos.z - n.mesh.position.z);
         n.mesh.rotation.y = THREE.MathUtils.damp(n.mesh.rotation.y, angle, 6, dt);
+        if (rig) {
+          rig.leftLeg.rotation.x = THREE.MathUtils.damp(rig.leftLeg.rotation.x, 0, 8, dt);
+          rig.rightLeg.rotation.x = THREE.MathUtils.damp(rig.rightLeg.rotation.x, 0, 8, dt);
+          rig.leftArm.rotation.x = THREE.MathUtils.damp(rig.leftArm.rotation.x, 0.1, 6, dt);
+          rig.rightArm.rotation.x = THREE.MathUtils.damp(rig.rightArm.rotation.x, -0.1, 6, dt);
+        }
+      } else if (!n.evacuated && n.waypoints.length > 1) {
+        if (n.pauseTimer > 0) {
+          n.pauseTimer -= dt;
+          if (rig) {
+            rig.leftLeg.rotation.x = THREE.MathUtils.damp(rig.leftLeg.rotation.x, 0, 8, dt);
+            rig.rightLeg.rotation.x = THREE.MathUtils.damp(rig.rightLeg.rotation.x, 0, 8, dt);
+          }
+        } else {
+          const wp = n.waypoints[n.wpIdx];
+          const dx = wp.x - n.mesh.position.x;
+          const dz = wp.z - n.mesh.position.z;
+          const wpDist = Math.hypot(dx, dz);
+          if (wpDist < 0.35) {
+            n.wpIdx = (n.wpIdx + 1) % n.waypoints.length;
+            n.pauseTimer = 1.5 + Math.random() * 2.5;
+          } else {
+            const walkSpeed = 1.35;
+            const step = Math.min(wpDist, walkSpeed * dt);
+            const nextX = n.mesh.position.x + (dx / wpDist) * step;
+            const nextZ = n.mesh.position.z + (dz / wpDist) * step;
+            n.mesh.position.set(nextX, groundHeightAt(nextX, nextZ), nextZ);
+            const targetAngle = Math.atan2(dx, dz);
+            n.mesh.rotation.y = THREE.MathUtils.damp(n.mesh.rotation.y, targetAngle, 7, dt);
+
+            if (rig) {
+              n.walkPhase += dt * 7.5;
+              const swing = Math.sin(n.walkPhase) * 0.55;
+              rig.leftLeg.rotation.x = swing;
+              rig.rightLeg.rotation.x = -swing;
+              rig.leftArm.rotation.x = -swing * 0.7;
+              rig.rightArm.rotation.x = swing * 0.7;
+              rig.bodyPivot.position.y = Math.abs(Math.cos(n.walkPhase)) * 0.04;
+            }
+          }
+        }
+      }
+    }
+
+    // Roaming Wildlife animation
+    for (const w of this.wildlifeEntries) {
+      w.angle += dt * (w.spec.species === 'antelope' ? 0.38 : 0.22);
+      const wx = w.spec.homePos[0] + Math.cos(w.angle) * w.spec.patrolRadius;
+      const wz = w.spec.homePos[2] + Math.sin(w.angle) * w.spec.patrolRadius;
+      w.mesh.position.set(wx, groundHeightAt(wx, wz), wz);
+      w.mesh.rotation.y = -w.angle;
+    }
+
+    // Emergency & Patrol Vehicles driving along routes or responding to disaster zones
+    for (const v of this.vehicleEntries) {
+      let targetX: number;
+      let targetZ: number;
+      if (v.dispatchTarget && v.dispatchTimer > 0) {
+        v.dispatchTimer -= dt;
+        targetX = v.dispatchTarget.x;
+        targetZ = v.dispatchTarget.z;
+      } else {
+        v.dispatchTarget = null;
+        const pt = v.route[v.routeIdx];
+        targetX = pt[0];
+        targetZ = pt[1];
+      }
+      const dx = targetX - v.mesh.position.x;
+      const dz = targetZ - v.mesh.position.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 2.2) {
+        if (!v.dispatchTarget) {
+          v.routeIdx = (v.routeIdx + 1) % v.route.length;
+        }
+      } else {
+        const spd = v.dispatchTarget ? 14.0 : 6.2;
+        const step = Math.min(dist, spd * dt);
+        const nx = v.mesh.position.x + (dx / dist) * step;
+        const nz = v.mesh.position.z + (dz / dist) * step;
+        v.mesh.position.set(nx, groundHeightAt(nx, nz), nz);
+        v.mesh.rotation.y = Math.atan2(dx, dz);
+      }
+      const siren = v.mesh.getObjectByName('siren_bar') as THREE.Mesh | undefined;
+      if (siren && siren.material instanceof THREE.MeshStandardMaterial) {
+        siren.material.emissiveIntensity = v.dispatchTarget
+          ? 0.5 + 1.8 * Math.abs(Math.sin(elapsed * 12))
+          : 0.45;
       }
     }
 
@@ -1626,12 +2292,18 @@ export class GameEngine {
     }
   }
 
-  private updateProximityAndArea(dt: number) {
-    // Determine area
+  private updateProximityAndArea(dt: number, raceState?: RaceHudState) {
+    // Determine area across all 13 districts
     const x = this.tobiPos.x;
     const z = this.tobiPos.z;
     let area: AreaId = 'village_centre';
-    if (z < -42 && x > -34) area = 'hilltop_reservoir';
+    if (this.activeInteriorId) {
+      const room = this.interiorRooms.get(this.activeInteriorId);
+      if (room) area = room.def.area;
+    } else if (z >= 102 && x < 10) area = 'fishermans_haven';
+    else if (x >= 36 && z <= -32 && z >= -64) area = 'greenfields';
+    else if (x >= 46 && z < -58) area = 'highland_ridge';
+    else if (z < -42 && x > -34 && x < 36) area = 'hilltop_reservoir';
     else if (z <= -45 && x <= -40) area = 'windmill_valley';
     else if (z >= 70 && x <= -10) area = 'river_delta';
     else if (x >= 55 && z >= -10 && z <= 35) area = 'savanna_outpost';
@@ -1641,10 +2313,18 @@ export class GameEngine {
     else if (z > 18 && x > -16) area = 'forest_trail';
     else if (x < -14) area = 'riverbank';
 
-    // Find closest NPC or Interactive Object within 3.4m
+    // Find closest NPC, Interactive Object, or Interior Exit within 3.6m
     let bestTarget: InteractTarget | null = null;
-    let bestDist = 3.4;
+    let bestDist = 3.6;
     let prompt: string | null = null;
+
+    if (this.activeInteriorId) {
+      const room = this.interiorRooms.get(this.activeInteriorId);
+      if (room && this.tobiPos.distanceTo(room.exitDoorPos) < 2.6) {
+        bestTarget = { kind: 'exit_interior', buildingName: room.def.name };
+        prompt = `Press E to exit ${room.def.name}`;
+      }
+    }
 
     for (const n of this.npcEntries) {
       const d = n.mesh.position.distanceTo(this.tobiPos);
@@ -1657,6 +2337,7 @@ export class GameEngine {
 
     for (const o of this.objEntries) {
       if (o.data.type === 'notebook' && this.collectedIds.has(o.data.id)) continue;
+      if (o.data.type === 'rebuild_site' && this.repairedIds.has(o.data.id)) continue;
       const d = o.mesh.position.distanceTo(this.tobiPos);
       if (d < bestDist) {
         bestDist = d;
@@ -1683,16 +2364,79 @@ export class GameEngine {
         exhausted: this.exhausted,
         turboActive: this.turboActive,
         flightActive: this.flightActive,
-        speedMph: this.speedMph,
+        flightLockedHoursRemaining: Number(this.flightLockHoursRemaining.toFixed(1)),
+        speedMph: raceState?.active ? raceState.playerSpeedMph : this.speedMph,
         speedLimitMph: this.maxTurboSpeedMph,
         missionTrailEnabled: this.missionTrailEnabled,
         missionTargetLabel: this.missionTargetLabel,
         missionTargetDist,
-        prompt,
-        target: bestTarget,
+        prompt: raceState?.active ? null : prompt,
+        target: raceState?.active ? null : bestTarget,
         timeOfDay: this.timeOfDay,
+        timeAbilities: this.timeManager.getUiState(),
+        raceState: raceState ?? this.raceManager.getHudState(),
+        activeInteriorName: this.activeInteriorId
+          ? this.interiorRooms.get(this.activeInteriorId)?.def.name ?? null
+          : null,
       });
     }
+  }
+
+  private captureSnapshot(): WorldTimeSnapshot {
+    return {
+      timeOfDay: this.timeOfDay,
+      playerPos: [this.tobiPos.x, this.tobiPos.y, this.tobiPos.z],
+      playerYaw: this.tobiRotY,
+      npcPositions: this.npcEntries.map((n) => ({
+        id: n.data.id,
+        x: n.mesh.position.x,
+        y: n.mesh.position.y,
+        z: n.mesh.position.z,
+        rotY: n.mesh.rotation.y,
+      })),
+      vehiclePositions: this.vehicleEntries.map((v) => ({
+        x: v.mesh.position.x,
+        y: v.mesh.position.y,
+        z: v.mesh.position.z,
+        rotY: v.mesh.rotation.y,
+      })),
+      wildlifePositions: this.wildlifeEntries.map((w) => ({
+        x: w.mesh.position.x,
+        y: w.mesh.position.y,
+        z: w.mesh.position.z,
+        rotY: w.mesh.rotation.y,
+      })),
+    };
+  }
+
+  private applySnapshot(snap: WorldTimeSnapshot) {
+    this.timeOfDay = snap.timeOfDay;
+    this.tobiPos.set(snap.playerPos[0], snap.playerPos[1], snap.playerPos[2]);
+    this.tobiRotY = snap.playerYaw;
+    this.tobi.root.position.copy(this.tobiPos);
+    this.tobi.root.rotation.y = this.tobiRotY;
+
+    snap.npcPositions.forEach((np, i) => {
+      const entry = this.npcEntries[i];
+      if (entry && entry.data.id === np.id) {
+        entry.mesh.position.set(np.x, np.y, np.z);
+        entry.mesh.rotation.y = np.rotY;
+      }
+    });
+    snap.vehiclePositions.forEach((vp, i) => {
+      const entry = this.vehicleEntries[i];
+      if (entry) {
+        entry.mesh.position.set(vp.x, vp.y, vp.z);
+        entry.mesh.rotation.y = vp.rotY;
+      }
+    });
+    snap.wildlifePositions.forEach((wp, i) => {
+      const entry = this.wildlifeEntries[i];
+      if (entry) {
+        entry.mesh.position.set(wp.x, wp.y, wp.z);
+        entry.mesh.rotation.y = wp.rotY;
+      }
+    });
   }
 
   private afterDraw(cb: () => void) {
@@ -1717,10 +2461,36 @@ export class GameEngine {
     const dt = Math.min(this.clock.getDelta(), 0.1);
 
     if (!this.paused) {
-      this.updatePlayer(dt);
-      this.updateCamera(dt);
-      this.updateEnvironment(dt);
-      this.updateProximityAndArea(dt);
+      if (this.raceManager.active) {
+        const kb = this.settings.keyBindings;
+        const raceState = this.raceManager.update(
+          dt,
+          {
+            forward: !!(this.keys[kb.forward] || this.keys['ArrowUp']),
+            backward: !!(this.keys[kb.backward] || this.keys['ArrowDown']),
+            left: !!(this.keys[kb.left] || this.keys['ArrowLeft']),
+            right: !!(this.keys[kb.right] || this.keys['ArrowRight']),
+            sprint: !!(this.keys[kb.sprint] || this.shiftHeld),
+          },
+          this.camera
+        );
+        this.updateProximityAndArea(dt, raceState);
+      } else {
+        const timeStep = this.timeManager.step(dt, () => this.captureSnapshot());
+        if (timeStep.timeStopEnded) {
+          soundManager.playTimeStop(false);
+        }
+        if (timeStep.rewinding && timeStep.snapshotToApply) {
+          this.applySnapshot(timeStep.snapshotToApply);
+          this.updateCamera(dt);
+          this.updateEnvironment(dt, true);
+        } else {
+          this.updatePlayer(dt);
+          this.updateCamera(dt);
+          this.updateEnvironment(dt, timeStep.freezeWorld);
+        }
+        this.updateProximityAndArea(dt);
+      }
     }
 
     this.renderer.render(this.scene, this.camera);
@@ -1734,6 +2504,7 @@ export class GameEngine {
 
   public destroy() {
     this.disposed = true;
+    this.raceManager?.stopRace();
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
 

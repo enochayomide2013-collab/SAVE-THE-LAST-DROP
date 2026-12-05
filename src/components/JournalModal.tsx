@@ -1,8 +1,8 @@
 /**
- * Detailed Story & Mission Journal Modal (Chapters, Main/Optional Objectives, Discoveries & Decisions)
+ * Detailed Story & Mission Journal Modal (Chapters, Main/Side Quests, Town Gossip, Village Stories, Discoveries & Decisions)
  */
 import React, { useState } from 'react';
-import { X, BookOpen, CheckCircle, Circle, Compass, GitBranch } from 'lucide-react';
+import { X, BookOpen, CheckCircle, Circle, Compass, GitBranch, Sparkles } from 'lucide-react';
 import {
   ChapterId,
   GameMode,
@@ -32,12 +32,15 @@ export const JournalModal: React.FC<JournalModalProps> = ({
   playerChoices,
   onClose,
 }) => {
-  const [tab, setTab] = useState<'main' | 'side' | 'stories' | 'discoveries' | 'decisions'>('main');
+  const [tab, setTab] = useState<'main' | 'side' | 'gossip' | 'stories' | 'discoveries' | 'decisions'>('main');
   const visibleMissions = missions.filter((m) => (tab === 'side' ? m.isSideQuest : !m.isSideQuest));
   const mainList = missions.filter((m) => !m.isSideQuest);
   const sideList = missions.filter((m) => m.isSideQuest);
+  const townGossip = discoveries.filter((d) => d.category === 'town_gossip');
   const villageStories = discoveries.filter((d) => d.category === 'village_story');
-  const engineeringNotes = discoveries.filter((d) => d.category !== 'village_story');
+  const engineeringNotes = discoveries.filter(
+    (d) => d.category !== 'village_story' && d.category !== 'town_gossip',
+  );
 
   return (
     <div className="absolute inset-0 bg-slate-950/90 flex items-center justify-center z-50 p-4 select-none">
@@ -51,7 +54,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
               <h2 className="text-lg font-bold text-white">Engineering Story Journal</h2>
               <p className="text-xs text-teal-300 font-medium">
                 {gameMode === 'free_exploration'
-                  ? 'Free Exploration Mode — Campaign Records & Village Chronicles'
+                  ? 'Free Exploration Mode — Campaign Records, Town Gossip & Village Chronicles'
                   : `${CHAPTERS[currentChapter].title} • ${CHAPTERS[currentChapter].subtitle}`}
               </p>
             </div>
@@ -73,7 +76,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
               soundManager.playClick();
               setTab('main');
             }}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold ${
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold ${
               tab === 'main'
                 ? 'bg-teal-600 text-white'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -86,7 +89,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
               soundManager.playClick();
               setTab('side');
             }}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold ${
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold ${
               tab === 'side'
                 ? 'bg-teal-600 text-white'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -97,9 +100,22 @@ export const JournalModal: React.FC<JournalModalProps> = ({
           <button
             onClick={() => {
               soundManager.playClick();
+              setTab('gossip');
+            }}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold ${
+              tab === 'gossip'
+                ? 'bg-fuchsia-700 text-white'
+                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+            }`}
+          >
+            Town Gossip ({townGossip.length}/18)
+          </button>
+          <button
+            onClick={() => {
+              soundManager.playClick();
               setTab('stories');
             }}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold ${
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold ${
               tab === 'stories'
                 ? 'bg-teal-600 text-white'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -112,7 +128,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
               soundManager.playClick();
               setTab('discoveries');
             }}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold ${
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold ${
               tab === 'discoveries'
                 ? 'bg-teal-600 text-white'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -125,7 +141,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
               soundManager.playClick();
               setTab('decisions');
             }}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold ${
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold ${
               tab === 'decisions'
                 ? 'bg-teal-600 text-white'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -215,11 +231,40 @@ export const JournalModal: React.FC<JournalModalProps> = ({
               );
             })}
 
+          {tab === 'gossip' &&
+            (townGossip.length === 0 ? (
+              <div className="text-center py-10 text-slate-400 text-sm">
+                No Town Gossip unlocked yet. Walk up to any Aqualand citizen, press{' '}
+                <strong className="text-white">E</strong>, and click the{' '}
+                <strong className="text-fuchsia-300">Greeting (+RP Gossip)</strong> button to hear their voiced stories!
+              </div>
+            ) : (
+              townGossip.map((gs) => (
+                <div
+                  key={gs.id}
+                  className="bg-fuchsia-950/30 border border-fuchsia-500/35 p-4 rounded-xl space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center space-x-2">
+                      <Sparkles className="w-4 h-4 text-fuchsia-300" />
+                      <h3 className="text-sm font-bold text-white">{gs.title}</h3>
+                    </div>
+                    {gs.speaker && (
+                      <span className="text-[11px] font-semibold text-fuchsia-300">
+                        Shared by {gs.speaker}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-200 leading-relaxed">{gs.detail}</p>
+                </div>
+              ))
+            ))}
+
           {tab === 'stories' &&
             (villageStories.length === 0 ? (
               <div className="text-center py-10 text-slate-400 text-sm">
                 No village stories unlocked yet. Speak with Elder Adebayo, Pa Bayo, Blacksmith Emeka,
-                Nurse Funke, Headmaster Bello, and neighbors across Aqualand!
+                Captain Tunde, Dr. Zainab, and Elder Kofi across Aqualand!
               </div>
             ) : (
               villageStories.map((st) => (
