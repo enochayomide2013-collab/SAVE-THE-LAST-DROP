@@ -1390,12 +1390,21 @@ export const NPCS: NPCData[] = BASE_NPCS.map((npc) => {
         phoneNumber: extra.phoneNumber,
         personality: extra.personality,
         voiceProfile: extra.voiceProfile,
+        voiceFile: extra.voiceFile,
+        voiceFiles: extra.voiceFiles,
         greetingLine: extra.greetingLine,
         townGossip: extra.townGossip,
         schedule: extra.schedule,
         phoneCallScript: extra.phoneCallScript,
       }
-    : npc;
+    : {
+        ...npc,
+        voiceFile: `/audio/voices/${npc.id}.wav`,
+        voiceFiles: {
+          intro: `/audio/voices/${npc.id}.wav`,
+          greeting: `/audio/voices/${npc.id}.wav`,
+        },
+      };
 });
 
 const DOOR_INTERACTABLES: InteractiveObject[] = BUILDING_INTERIORS.map((b) => ({

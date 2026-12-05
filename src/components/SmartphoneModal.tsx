@@ -317,6 +317,7 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
       npcName: matchedNpc.name,
       text: line,
       profile: matchedNpc.voiceProfile,
+      voiceFile: matchedNpc.voiceFiles?.greeting || matchedNpc.voiceFile,
     });
   };
 
@@ -849,6 +850,7 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
                                       npcName: npcRef.name,
                                       text: rep.response,
                                       profile: npcRef.voiceProfile,
+                                      voiceFile: npcRef.voiceFiles?.choiceReply || npcRef.voiceFile,
                                     });
                                     if (rep.rewardPoints) {
                                       onRecordCall(

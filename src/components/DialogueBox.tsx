@@ -2,7 +2,7 @@
  * NPC Dialogue Box Component with Per-NPC Voice Synthesis, Greeting + Town Gossip Unlock,
  * Village Lore Topics, Choices, and Accessible Text Sizing.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   MessageSquare,
   ArrowRight,
@@ -75,21 +75,54 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
     ? activeLoreTopic.tale
     : choiceReply ?? npc.dialogueSequence[currentIndex];
 
-  const speakCurrentLine = (line: string) => {
+  const resolveVoiceFile = (): string | undefined => {
+    if (greetingView) {
+      return npc.voiceFiles?.greeting || npc.voiceFile;
+    }
+    if (activeLoreTopic) {
+      return npc.voiceFiles?.lore || npc.voiceFile;
+    }
+    if (choiceReply) {
+      return npc.voiceFiles?.choiceReply || npc.voiceFile;
+    }
+    return (
+      npc.voiceFiles?.lines?.[currentIndex] ||
+      (currentIndex === 0 ? npc.voiceFiles?.intro : undefined) ||
+      npc.voiceFile
+    );
+  };
+
+  const activeVoiceFile = resolveVoiceFile();
+
+  const speakCurrentLine = (line: string, voiceFileOverride?: string) => {
     voiceManager.setVolume(masterVolume);
     voiceManager.speak({
       npcId: npc.id,
       npcName: npc.name,
       text: line,
       profile: npc.voiceProfile,
+      voiceFile: voiceFileOverride ?? activeVoiceFile,
       muted: voiceMuted,
       onStart: () => setIsSpeaking(true),
       onEnd: () => setIsSpeaking(false),
     });
   };
 
+  const prevNpcIdRef = useRef<string>(npc.id);
+
+  // Trigger opening dialogue session playback on mount/NPC change and replay on line/topic/mute updates
   useEffect(() => {
-    speakCurrentLine(displayLine);
+    if (prevNpcIdRef.current !== npc.id) {
+      prevNpcIdRef.current = npc.id;
+      setCurrentIndex(0);
+      setChoiceReply(null);
+      setActiveLoreTopic(null);
+      setGreetingView(false);
+      const openingFile = npc.voiceFiles?.lines?.[0] || npc.voiceFiles?.intro || npc.voiceFile;
+      speakCurrentLine(npc.dialogueSequence[0] ?? '', openingFile);
+    } else {
+      speakCurrentLine(displayLine, activeVoiceFile);
+    }
     return () => {
       voiceManager.stop();
     };
@@ -186,7 +219,7 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
           {/* Voice Playback & Mute Controls */}
           <div className="flex items-center space-x-1.5">
             <button
-              onClick={() => speakCurrentLine(displayLine)}
+              onClick={() => speakCurrentLine(displayLine, activeVoiceFile)}
               className="p-2 bg-slate-800 hover:bg-slate-700 text-teal-300 rounded-lg border border-slate-700"
               title="Replay Voice Line"
             >

@@ -1,8 +1,8 @@
 /**
  * Per-NPC Voice Manager
- * Uses browser Web Speech API with unique per-NPC voice selection, pitch, and rate,
- * paired with a deterministic Web Audio vocal formant/cadence synthesizer fallback
- * so every named NPC has a distinct, recognizable spoken signature.
+ * Plays mapped per-NPC voice audio files (`NPCData.voiceFile` / `NPCData.voiceFiles`)
+ * via HTMLAudioElement, paired with Web Speech API narration and a deterministic
+ * Web Audio vocal formant/cadence synthesizer fallback.
  */
 import { NPCVoiceProfile } from '../types';
 
@@ -11,6 +11,7 @@ export interface VoiceSpeakOptions {
   npcName: string;
   text: string;
   profile?: NPCVoiceProfile;
+  voiceFile?: string;
   volume?: number;
   muted?: boolean;
   onStart?: () => void;
@@ -23,7 +24,10 @@ class VoiceManager {
   private masterVolume = 0.85;
   private cachedVoices: SpeechSynthesisVoice[] = [];
   private activeTimer: number | null = null;
+  private activeAudio: HTMLAudioElement | null = null;
   private currentSpeakerName = '';
+  private currentVoiceFile = '';
+  private playbackSessionId = 0;
 
   constructor() {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -39,6 +43,9 @@ class VoiceManager {
 
   public setVolume(volume: number) {
     this.masterVolume = Math.max(0, Math.min(1, volume));
+    if (this.activeAudio) {
+      this.activeAudio.volume = this.masterVolume;
+    }
   }
 
   public setMuted(muted: boolean) {
@@ -56,18 +63,86 @@ class VoiceManager {
     return this.currentSpeakerName;
   }
 
+  public getCurrentVoiceFile(): string {
+    return this.currentVoiceFile;
+  }
+
   public stop() {
+    this.playbackSessionId += 1;
     if (this.activeTimer !== null) {
       window.clearTimeout(this.activeTimer);
       this.activeTimer = null;
     }
+    if (this.activeAudio) {
+      try {
+        this.activeAudio.onended = null;
+        this.activeAudio.onerror = null;
+        this.activeAudio.pause();
+        this.activeAudio.currentTime = 0;
+      } catch {
+        // ignore audio cleanup errors
+      }
+      this.activeAudio = null;
+    }
     this.currentSpeakerName = '';
+    this.currentVoiceFile = '';
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
       } catch {
         // ignore speech synthesis cancellation errors
       }
+    }
+  }
+
+  public playVoiceFile(
+    voiceFile: string,
+    volume = this.masterVolume,
+    onEnded?: () => void,
+    onError?: () => void,
+  ): HTMLAudioElement | null {
+    if (typeof window === 'undefined' || typeof Audio === 'undefined' || !voiceFile) {
+      onError?.();
+      return null;
+    }
+
+    try {
+      const audio = new Audio(voiceFile);
+      audio.volume = Math.max(0, Math.min(1, volume));
+      audio.preload = 'auto';
+      this.activeAudio = audio;
+      this.currentVoiceFile = voiceFile;
+
+      audio.onended = () => {
+        if (this.activeAudio === audio) {
+          this.activeAudio = null;
+          this.currentVoiceFile = '';
+        }
+        onEnded?.();
+      };
+
+      audio.onerror = () => {
+        if (this.activeAudio === audio) {
+          this.activeAudio = null;
+          this.currentVoiceFile = '';
+        }
+        onError?.();
+      };
+
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => {
+          if (this.activeAudio === audio) {
+            this.activeAudio = null;
+            this.currentVoiceFile = '';
+          }
+          onError?.();
+        });
+      }
+      return audio;
+    } catch {
+      onError?.();
+      return null;
     }
   }
 
@@ -78,6 +153,7 @@ class VoiceManager {
       return;
     }
 
+    const sessionId = this.playbackSessionId;
     const profile: NPCVoiceProfile = options.profile || {
       pitch: 1.0,
       rate: 1.0,
@@ -89,46 +165,73 @@ class VoiceManager {
 
     const effectiveVol = Math.max(0.05, Math.min(1, (options.volume ?? 1) * this.masterVolume));
 
-    // Always play a subtle unique character vocal cadence chime so the speaker's timbre
-    // is immediately distinguishable even on devices where SpeechSynthesis voices sound uniform
-    this.playVocalSignatureCadence(options.npcId, profile, effectiveVol);
+    const finishSession = () => {
+      if (sessionId !== this.playbackSessionId) return;
+      this.currentSpeakerName = '';
+      this.currentVoiceFile = '';
+      options.onEnd?.();
+    };
 
-    let handledBySpeech = false;
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try {
-        const utterance = new SpeechSynthesisUtterance(options.text);
-        utterance.pitch = Math.max(0.55, Math.min(1.65, profile.pitch));
-        utterance.rate = Math.max(0.75, Math.min(1.3, profile.rate));
-        utterance.volume = effectiveVol;
+    const runSpeechOrTimer = () => {
+      if (sessionId !== this.playbackSessionId) return;
+      let handledBySpeech = false;
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window && options.text.trim().length > 0) {
+        try {
+          const utterance = new SpeechSynthesisUtterance(options.text);
+          utterance.pitch = Math.max(0.55, Math.min(1.65, profile.pitch));
+          utterance.rate = Math.max(0.75, Math.min(1.3, profile.rate));
+          utterance.volume = effectiveVol;
 
-        const chosenVoice = this.pickVoiceForProfile(options.npcId, profile);
-        if (chosenVoice) {
-          utterance.voice = chosenVoice;
+          const chosenVoice = this.pickVoiceForProfile(options.npcId, profile);
+          if (chosenVoice) {
+            utterance.voice = chosenVoice;
+          }
+
+          utterance.onend = () => finishSession();
+          utterance.onerror = () => finishSession();
+
+          window.speechSynthesis.speak(utterance);
+          handledBySpeech = true;
+        } catch {
+          handledBySpeech = false;
         }
+      }
 
-        utterance.onend = () => {
-          this.currentSpeakerName = '';
-          options.onEnd?.();
-        };
-        utterance.onerror = () => {
-          this.currentSpeakerName = '';
-          options.onEnd?.();
-        };
+      if (!handledBySpeech) {
+        const estMs = Math.min(4500, Math.max(1200, options.text.length * 42));
+        this.activeTimer = window.setTimeout(() => finishSession(), estMs);
+      }
+    };
 
-        window.speechSynthesis.speak(utterance);
-        handledBySpeech = true;
-      } catch {
-        handledBySpeech = false;
+    if (options.voiceFile) {
+      const audioRef = this.playVoiceFile(
+        options.voiceFile,
+        Math.min(1, effectiveVol * 0.85),
+        () => {
+          if (sessionId !== this.playbackSessionId) return;
+          // If the mapped file is a full-length recorded line (>1.6s), end right with the file;
+          // if it is a short character vocal signature (<1.6s), transition cleanly into spoken text.
+          const duration = audioRef?.duration;
+          if (duration && Number.isFinite(duration) && duration > 1.6) {
+            finishSession();
+          } else {
+            runSpeechOrTimer();
+          }
+        },
+        () => {
+          if (sessionId !== this.playbackSessionId) return;
+          this.playVocalSignatureCadence(options.npcId, profile, effectiveVol);
+          runSpeechOrTimer();
+        },
+      );
+      if (audioRef) {
+        return;
       }
     }
 
-    if (!handledBySpeech) {
-      const estMs = Math.min(4500, Math.max(1200, options.text.length * 42));
-      this.activeTimer = window.setTimeout(() => {
-        this.currentSpeakerName = '';
-        options.onEnd?.();
-      }, estMs);
-    }
+    // Fallback: deterministic vocal cadence chime + speech synthesis
+    this.playVocalSignatureCadence(options.npcId, profile, effectiveVol);
+    runSpeechOrTimer();
   }
 
   private pickVoiceForProfile(npcId: string, profile: NPCVoiceProfile): SpeechSynthesisVoice | null {
@@ -140,7 +243,6 @@ class VoiceManager {
     const enVoices = this.cachedVoices.filter((v) => v.lang.toLowerCase().startsWith('en'));
     const pool = enVoices.length > 0 ? enVoices : this.cachedVoices;
 
-    // Hash npcId + timbre deterministically across available voices so each NPC gets a consistent distinct voice
     let hash = 0;
     const key = `${npcId}:${profile.timbre}`;
     for (let i = 0; i < key.length; i++) {

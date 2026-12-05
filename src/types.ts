@@ -255,6 +255,14 @@ export interface NPCLoreTopic {
   storyDiscovery?: Omit<StoryDiscovery, 'chapter'>;
 }
 
+export interface NPCVoiceFileMap {
+  intro: string;
+  greeting?: string;
+  lines?: string[];
+  lore?: string;
+  choiceReply?: string;
+}
+
 export interface NPCData {
   id: string;
   name: string;
@@ -273,6 +281,8 @@ export interface NPCData {
   phoneNumber?: string;
   personality?: string;
   voiceProfile?: NPCVoiceProfile;
+  voiceFile?: string;
+  voiceFiles?: NPCVoiceFileMap;
   greetingLine?: string;
   townGossip?: TownGossipEntry;
   schedule?: NPCScheduleSlot[];

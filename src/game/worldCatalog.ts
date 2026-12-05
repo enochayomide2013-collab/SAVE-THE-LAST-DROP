@@ -2,6 +2,7 @@ import {
   AreaId,
   BuildingInteriorDef,
   NPCScheduleSlot,
+  NPCVoiceFileMap,
   NPCVoiceProfile,
   NPCPhoneCallScript,
   RaceTrackId,
@@ -474,6 +475,8 @@ export interface NPCEnrichment {
   phoneNumber: string;
   personality: string;
   voiceProfile: NPCVoiceProfile;
+  voiceFile: string;
+  voiceFiles: NPCVoiceFileMap;
   greetingLine: string;
   townGossip: TownGossipEntry;
   schedule: NPCScheduleSlot[];
@@ -485,6 +488,11 @@ export const NPC_ENRICHMENT_MAP: Record<string, NPCEnrichment> = {
     phoneNumber: '080-1001',
     personality: 'Warm, wise, patient elder who guards Aqualand’s oral history.',
     voiceProfile: { pitch: 0.78, rate: 0.88, timbre: 'elder_sage' },
+    voiceFile: '/audio/voices/elder_adebayo.wav',
+    voiceFiles: {
+      intro: '/audio/voices/elder_adebayo.wav',
+      greeting: '/audio/voices/elder_adebayo.wav',
+    },
     greetingLine: 'Peace and cool breezes to you, Tobi! Always a joy to see a young engineer walking our square.',
     townGossip: {
       id: 'gossip_adebayo_1',
@@ -513,6 +521,11 @@ export const NPC_ENRICHMENT_MAP: Record<string, NPCEnrichment> = {
     phoneNumber: '080-1002',
     personality: 'Energetic, generous market leader who knows every rumor in town.',
     voiceProfile: { pitch: 1.18, rate: 1.03, timbre: 'warm_alto' },
+    voiceFile: '/audio/voices/shopkeeper_ngozi.wav',
+    voiceFiles: {
+      intro: '/audio/voices/shopkeeper_ngozi.wav',
+      greeting: '/audio/voices/shopkeeper_ngozi.wav',
+    },
     greetingLine: 'Tobi my dear! You are moving fast today—come catch your breath and tell me how the pipes are treating you!',
     townGossip: {
       id: 'gossip_ngozi_1',
@@ -540,6 +553,11 @@ export const NPC_ENRICHMENT_MAP: Record<string, NPCEnrichment> = {
     phoneNumber: '080-1003',
     personality: 'Curious, bright student carrying waterproof notebooks everywhere.',
     voiceProfile: { pitch: 1.38, rate: 1.08, timbre: 'bright_youth' },
+    voiceFile: '/audio/voices/student_kemi.wav',
+    voiceFiles: {
+      intro: '/audio/voices/student_kemi.wav',
+      greeting: '/audio/voices/student_kemi.wav',
+    },
     greetingLine: 'Hi Tobi!! I clocked your supersonic wake on my stopwatch—you are faster than lightning!',
     townGossip: {
       id: 'gossip_kemi_1',
@@ -567,6 +585,11 @@ export const NPC_ENRICHMENT_MAP: Record<string, NPCEnrichment> = {
     phoneNumber: '080-1004',
     personality: 'Grounded, cheerful farmer tuned into the soil and river.',
     voiceProfile: { pitch: 0.86, rate: 0.94, timbre: 'earthy_tenor' },
+    voiceFile: '/audio/voices/farmer_musa.wav',
+    voiceFiles: {
+      intro: '/audio/voices/farmer_musa.wav',
+      greeting: '/audio/voices/farmer_musa.wav',
+    },
     greetingLine: 'Good day, Tobi! Even the cassava leaves perk up when they feel fresh river breeze coming!',
     townGossip: {
       id: 'gossip_musa_1',
@@ -594,6 +617,11 @@ export const NPC_ENRICHMENT_MAP: Record<string, NPCEnrichment> = {
     phoneNumber: '080-1005',
     personality: 'Sharp, organized water-systems engineer who loves clean telemetry.',
     voiceProfile: { pitch: 1.12, rate: 1.05, timbre: 'crisp_tech' },
+    voiceFile: '/audio/voices/technician_chioma.wav',
+    voiceFiles: {
+      intro: '/audio/voices/technician_chioma.wav',
+      greeting: '/audio/voices/technician_chioma.wav',
+    },
     greetingLine: 'Hey Tobi! Telemetry gauges are looking steadier every time you roll through here.',
     townGossip: {
       id: 'gossip_chioma_1',
@@ -621,6 +649,11 @@ export const NPC_ENRICHMENT_MAP: Record<string, NPCEnrichment> = {
     phoneNumber: '080-1006',
     personality: 'Upbeat outdoorsman clearing trails and planting watershed trees.',
     voiceProfile: { pitch: 0.98, rate: 1.04, timbre: 'steady_volunteer' },
+    voiceFile: '/audio/voices/volunteer_chidi.wav',
+    voiceFiles: {
+      intro: '/audio/voices/volunteer_chidi.wav',
+      greeting: '/audio/voices/volunteer_chidi.wav',
+    },
     greetingLine: 'Yo Tobi! Fresh shade, bird calls, and clear trails—what a morning in the northern woods!',
     townGossip: {
       id: 'gossip_chidi_1',
@@ -647,6 +680,11 @@ export const NPC_ENRICHMENT_MAP: Record<string, NPCEnrichment> = {
     phoneNumber: '080-1007',
     personality: 'Poetic historian with a warm chuckle and deep storyteller cadence.',
     voiceProfile: { pitch: 0.74, rate: 0.86, timbre: 'deep_historian' },
+    voiceFile: '/audio/voices/pa_bayo.wav',
+    voiceFiles: {
+      intro: '/audio/voices/pa_bayo.wav',
+      greeting: '/audio/voices/pa_bayo.wav',
+    },
     greetingLine: 'Blessings, young Tobi! Come stand a moment—every hurried step still needs a listening heart.',
     townGossip: {
       id: 'gossip_bayo_1',
@@ -672,6 +710,11 @@ export const NPC_ENRICHMENT_MAP: Record<string, NPCEnrichment> = {
     phoneNumber: '080-1008',
     personality: 'Booming, proud craftsman who speaks straight from the forge.',
     voiceProfile: { pitch: 0.68, rate: 0.96, timbre: 'heavy_forge' },
+    voiceFile: '/audio/voices/blacksmith_emeka.wav',
+    voiceFiles: {
+      intro: '/audio/voices/blacksmith_emeka.wav',
+      greeting: '/audio/voices/blacksmith_emeka.wav',
+    },
     greetingLine: 'Haha! Look at Aqualand’s fastest wrench-turner! Good iron and strong water flow together, my friend!',
     townGossip: {
       id: 'gossip_emeka_1',
@@ -698,6 +741,11 @@ export const NPC_ENRICHMENT_MAP: Record<string, NPCEnrichment> = {
     phoneNumber: '080-1009',
     personality: 'Compassionate, calm nurse dedicated to village family health.',
     voiceProfile: { pitch: 1.2, rate: 0.95, timbre: 'calm_healer' },
+    voiceFile: '/audio/voices/nurse_funke.wav',
+    voiceFiles: {
+      intro: '/audio/voices/nurse_funke.wav',
+      greeting: '/audio/voices/nurse_funke.wav',
+    },
     greetingLine: 'Hello Tobi! Seeing clean water reach the clinic courtyard lifted every mother’s smile today.',
     townGossip: {
       id: 'gossip_funke_1',
@@ -724,6 +772,11 @@ export const NPC_ENRICHMENT_MAP: Record<string, NPCEnrichment> = {
     phoneNumber: '080-1010',
     personality: 'Thoughtful educator proud of his students and Aqualand’s heritage.',
     voiceProfile: { pitch: 0.88, rate: 0.92, timbre: 'refined_scholar' },
+    voiceFile: '/audio/voices/headmaster_bello.wav',
+    voiceFiles: {
+      intro: '/audio/voices/headmaster_bello.wav',
+      greeting: '/audio/voices/headmaster_bello.wav',
+    },
     greetingLine: 'Top marks for punctuality, Tobi! Aqualand’s classrooms watch your engineering journey every afternoon.',
     townGossip: {
       id: 'gossip_bello_1',
@@ -750,6 +803,11 @@ export const NPC_ENRICHMENT_MAP: Record<string, NPCEnrichment> = {
     phoneNumber: '080-1011',
     personality: 'Gentle botanist with sweet humor and green-thumb wisdom.',
     voiceProfile: { pitch: 1.24, rate: 1.01, timbre: 'orchard_alto' },
+    voiceFile: '/audio/voices/orchard_amina.wav',
+    voiceFiles: {
+      intro: '/audio/voices/orchard_amina.wav',
+      greeting: '/audio/voices/orchard_amina.wav',
+    },
     greetingLine: 'Salaam, Tobi! Have a fresh sunrise mango smell for your troubles today!',
     townGossip: {
       id: 'gossip_amina_1',
@@ -776,6 +834,11 @@ export const NPC_ENRICHMENT_MAP: Record<string, NPCEnrichment> = {
     phoneNumber: '080-1012',
     personality: 'Serene, poetic grove guardian whose voice carries calm authority.',
     voiceProfile: { pitch: 0.96, rate: 0.84, timbre: 'mystic_elder' },
+    voiceFile: '/audio/voices/iya_tunde.wav',
+    voiceFiles: {
+      intro: '/audio/voices/iya_tunde.wav',
+      greeting: '/audio/voices/iya_tunde.wav',
+    },
     greetingLine: 'Walk gently, Tobi. Even your supersonic wind parts politely around these ancient neem roots.',
     townGossip: {
       id: 'gossip_tunde_1',
@@ -801,6 +864,11 @@ export const NPC_ENRICHMENT_MAP: Record<string, NPCEnrichment> = {
     phoneNumber: '080-1013',
     personality: 'Decisive, fearless wildlife commander quick on emergency comms.',
     voiceProfile: { pitch: 1.05, rate: 1.09, timbre: 'command_warden' },
+    voiceFile: '/audio/voices/ranger_binta.wav',
+    voiceFiles: {
+      intro: '/audio/voices/ranger_binta.wav',
+      greeting: '/audio/voices/ranger_binta.wav',
+    },
     greetingLine: 'Copy that, Tobi! Eyes sharp out here on the savanna—lions and wind are both moving fast today!',
     townGossip: {
       id: 'gossip_binta_1',
@@ -826,6 +894,11 @@ export const NPC_ENRICHMENT_MAP: Record<string, NPCEnrichment> = {
     phoneNumber: '080-1014',
     personality: 'Jovial, salt-sprayed delta skipper with hearty laughter.',
     voiceProfile: { pitch: 0.8, rate: 0.97, timbre: 'coastal_baritone' },
+    voiceFile: '/audio/voices/fisherman_jamil.wav',
+    voiceFiles: {
+      intro: '/audio/voices/fisherman_jamil.wav',
+      greeting: '/audio/voices/fisherman_jamil.wav',
+    },
     greetingLine: 'Ahoy Tobi! Look at those silver mullet jumping—clean river water makes the whole delta dance!',
     townGossip: {
       id: 'gossip_jamil_1',
@@ -852,6 +925,11 @@ export const NPC_ENRICHMENT_MAP: Record<string, NPCEnrichment> = {
     phoneNumber: '080-1015',
     personality: 'Inventive high-altitude turbine engineer full of brisk enthusiasm.',
     voiceProfile: { pitch: 1.15, rate: 1.07, timbre: 'windmill_tenor' },
+    voiceFile: '/audio/voices/miller_zaynab.wav',
+    voiceFiles: {
+      intro: '/audio/voices/miller_zaynab.wav',
+      greeting: '/audio/voices/miller_zaynab.wav',
+    },
     greetingLine: 'Tobi! Feel that mountain tailwind? Free kilowatt-hours driving every clean drop downhill!',
     townGossip: {
       id: 'gossip_zaynab_1',
@@ -877,6 +955,11 @@ export const NPC_ENRICHMENT_MAP: Record<string, NPCEnrichment> = {
     phoneNumber: '080-1016',
     personality: 'Weathered, kind-hearted harbor captain who reads tides like poetry.',
     voiceProfile: { pitch: 0.72, rate: 0.91, timbre: 'harbor_bass' },
+    voiceFile: '/audio/voices/captain_tunde.wav',
+    voiceFiles: {
+      intro: '/audio/voices/captain_tunde.wav',
+      greeting: '/audio/voices/captain_tunde.wav',
+    },
     greetingLine: 'Welcome down to Fisherman’s Haven, Tobi! Hear the harbor bell? Even the gulls waited to greet you!',
     townGossip: {
       id: 'gossip_captain_tunde',
@@ -903,6 +986,11 @@ export const NPC_ENRICHMENT_MAP: Record<string, NPCEnrichment> = {
     phoneNumber: '080-1017',
     personality: 'Precision agronomist blending solar greenhouses with heritage seeds.',
     voiceProfile: { pitch: 1.22, rate: 1.02, timbre: 'agronomist_alto' },
+    voiceFile: '/audio/voices/dr_zainab.wav',
+    voiceFiles: {
+      intro: '/audio/voices/dr_zainab.wav',
+      greeting: '/audio/voices/dr_zainab.wav',
+    },
     greetingLine: 'Greetings, Tobi! Our solar greenhouse misting nozzles are finally singing a steady rhythm!',
     townGossip: {
       id: 'gossip_dr_zainab',
@@ -929,6 +1017,11 @@ export const NPC_ENRICHMENT_MAP: Record<string, NPCEnrichment> = {
     phoneNumber: '080-1018',
     personality: 'Serene, resonant keeper of the mountain Brass Bell at Highland Ridge.',
     voiceProfile: { pitch: 0.76, rate: 0.85, timbre: 'highland_bell' },
+    voiceFile: '/audio/voices/elder_kofi.wav',
+    voiceFiles: {
+      intro: '/audio/voices/elder_kofi.wav',
+      greeting: '/audio/voices/elder_kofi.wav',
+    },
     greetingLine: 'High winds carry noble hearts upward, Tobi! Stand beside the Highland Bell and look across all thirteen communities.',
     townGossip: {
       id: 'gossip_elder_kofi',
