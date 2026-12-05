@@ -14,6 +14,8 @@ import {
   Timer,
   Power,
   AlertTriangle,
+  Download,
+  RefreshCw,
 } from 'lucide-react';
 import { soundManager } from '../audio/soundManager';
 
@@ -29,6 +31,10 @@ interface MainMenuProps {
   onOpenSettings: () => void;
   onOpenAchievements: () => void;
   onOpenCredits: () => void;
+  onOpenDownload: () => void;
+  updateAvailable?: boolean;
+  isInstalled?: boolean;
+  appVersion?: string;
   onExitGame: () => void;
 }
 
@@ -44,6 +50,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onOpenSettings,
   onOpenAchievements,
   onOpenCredits,
+  onOpenDownload,
+  updateAvailable = false,
+  isInstalled = false,
+  appVersion = '1.5.0',
   onExitGame,
 }) => {
   const [confirmOverwrite, setConfirmOverwrite] = useState(false);
@@ -171,6 +181,31 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           >
             <Info className="w-4 h-4 text-cyan-400" />
             <span>Credits</span>
+          </button>
+
+          <button
+            onClick={() => {
+              soundManager.playClick();
+              onOpenDownload();
+            }}
+            className={`flex items-center space-x-2 py-2.5 px-4 rounded-xl border transition-colors text-xs sm:text-sm font-semibold ${
+              updateAvailable
+                ? 'bg-emerald-800/80 hover:bg-emerald-700 border-emerald-400/70 text-emerald-100'
+                : 'bg-cyan-950/80 hover:bg-cyan-900 border-cyan-500/50 text-cyan-100'
+            }`}
+          >
+            {updateAvailable ? (
+              <RefreshCw className="w-4 h-4 text-emerald-300" />
+            ) : (
+              <Download className="w-4 h-4 text-cyan-300" />
+            )}
+            <span>
+              {updateAvailable
+                ? 'Update Available!'
+                : isInstalled
+                ? `Game App & Updates (v${appVersion})`
+                : 'Download Full Game'}
+            </span>
           </button>
 
           <button

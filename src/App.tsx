@@ -72,6 +72,8 @@ import { SmartphoneModal } from './components/SmartphoneModal';
 import { CreditsModal } from './components/CreditsModal';
 import { EndingScreen } from './components/EndingScreen';
 import { ChallengeModeModal } from './components/ChallengeModeModal';
+import { DownloadGameModal, OfflineIndicator } from './components/DownloadGameModal';
+import { useGameInstallAndUpdates } from './hooks/useGameInstallAndUpdates';
 import {
   Play,
   Home,
@@ -80,6 +82,7 @@ import {
   Settings as SettingsIcon,
   Award,
   Droplet,
+  Download,
 } from 'lucide-react';
 
 const SAVE_VERSION = 3;
@@ -373,6 +376,8 @@ export default function App() {
   const [gameState, setGameState] = useState<GameState>('menu');
   const [sessionActive, setSessionActive] = useState<boolean>(false);
   const [returnStateAfterSubmenu, setReturnStateAfterSubmenu] = useState<GameState>('menu');
+  const [showDownloadModal, setShowDownloadModal] = useState<boolean>(false);
+  const pwa = useGameInstallAndUpdates();
   const [saveLoadMode, setSaveLoadMode] = useState<'save' | 'load'>('load');
   const [slots, setSlots] = useState<(GameSaveData | null)[]>(() =>
     SLOT_KEYS.map((k) => readSlot(k)),
@@ -1875,6 +1880,10 @@ export default function App() {
             setGameState('achievements');
           }}
           onOpenCredits={() => setGameState('credits')}
+          onOpenDownload={() => setShowDownloadModal(true)}
+          updateAvailable={pwa.needRefresh}
+          isInstalled={pwa.isInstalled}
+          appVersion={pwa.appVersion}
           onExitGame={() => {
             soundManager.stopAmbienceMusic();
             setSessionActive(false);
@@ -2384,6 +2393,19 @@ export default function App() {
             <button
               onClick={() => {
                 soundManager.playClick();
+                setShowDownloadModal(true);
+              }}
+              className="w-full flex items-center justify-center space-x-2 bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-500/40 text-cyan-100 font-semibold py-2.5 rounded-xl"
+            >
+              <Download className="w-4 h-4 text-cyan-300" />
+              <span>
+                {pwa.needRefresh ? 'Update Ready — Open Updates' : 'Download Full Game & Updates'}
+              </span>
+            </button>
+
+            <button
+              onClick={() => {
+                soundManager.playClick();
                 soundManager.stopAmbienceMusic();
                 setSessionActive(false);
                 setGameState('menu');
@@ -2478,6 +2500,36 @@ export default function App() {
           </button>
         </div>
       )}
+
+      {/* Download Full Game & Updates Modal */}
+      {showDownloadModal && (
+        <DownloadGameModal
+          appVersion={pwa.appVersion}
+          isInstallable={pwa.isInstallable}
+          isInstalled={pwa.isInstalled}
+          isIOS={pwa.isIOS}
+          isInIframe={pwa.isInIframe}
+          isOnline={pwa.isOnline}
+          offlineReady={pwa.offlineReady}
+          needRefresh={pwa.needRefresh}
+          checkingUpdates={pwa.checkingUpdates}
+          remoteVersion={pwa.remoteVersion}
+          updateMessage={pwa.updateMessage}
+          lastCheckedTime={pwa.lastCheckedTime}
+          isCachingOffline={pwa.isCachingOffline}
+          cacheProgressPct={pwa.cacheProgressPct}
+          fullGameCached={pwa.fullGameCached}
+          onInstallApp={pwa.installApp}
+          onCheckForUpdates={pwa.checkForUpdates}
+          onApplyUpdate={pwa.applyUpdate}
+          onCacheFullGameOffline={pwa.cacheFullGameOffline}
+          onDownloadStandaloneHtml={pwa.downloadStandaloneHtmlGame}
+          onClose={() => setShowDownloadModal(false)}
+        />
+      )}
+
+      {/* Offline Mode Status Banner */}
+      <OfflineIndicator isOnline={pwa.isOnline} />
     </div>
   );
 }
