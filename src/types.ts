@@ -231,6 +231,7 @@ export interface NPCPhoneCallScript {
   topicPrompt: string;
   asleepLine: string;
   busyLine: string;
+  phoneOnlyLines?: string[];
   replies: {
     label: string;
     response: string;

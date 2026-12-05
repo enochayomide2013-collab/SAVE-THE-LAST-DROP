@@ -39,6 +39,8 @@ import {
   Play,
   Volume2,
   Hammer,
+  Users,
+  Hash,
 } from 'lucide-react';
 import {
   AreaId,
@@ -99,6 +101,8 @@ interface ActiveCallState {
   npc: NPCData | null;
   phoneNumber: string;
   contactName: string;
+  dialedId?: string;
+  lineIndex?: number;
   status: 'answered' | 'asleep' | 'busy' | 'unknown';
   lineText: string;
   replied?: boolean;
@@ -170,8 +174,8 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
   const [lastStrikeReport, setLastStrikeReport] = useState<CatastrophicStrikeReport | null>(null);
   const [dismissedPushId, setDismissedPushId] = useState<string | null>(null);
 
-  // Real Dial Pad & Directory Call State
-  const [phoneTab, setPhoneTab] = useState<'dial' | 'directory' | 'recents'>('directory');
+  // Real Dial Pad, Contacts & NPC ID Call State
+  const [phoneTab, setPhoneTab] = useState<'contacts' | 'dial' | 'recents'>('contacts');
   const [dialDigits, setDialDigits] = useState<string>('');
   const [dirFilter, setDirFilter] = useState<string>('');
   const [activeCall, setActiveCall] = useState<ActiveCallState | null>(null);
@@ -234,36 +238,54 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
     }
   };
 
-  const handlePlaceCall = (rawNum: string, targetNpc?: NPCData) => {
-    const clean = rawNum.replace(/[^0-9]/g, '');
-    const matchedNpc =
-      targetNpc ||
-      npcs.find((n) => (n.phoneNumber || '').replace(/[^0-9]/g, '') === clean);
+  const handlePlaceCall = (rawInput: string, targetNpc?: NPCData) => {
+    const trimmed = rawInput.trim();
+    const trimmedLower = trimmed.toLowerCase();
+    const cleanDigits = trimmed.replace(/[^0-9]/g, '');
+
+    let matchedNpc = targetNpc;
+    if (!matchedNpc && trimmedLower.length > 0) {
+      // 1. Exact NPC ID match (e.g. "elder_adebayo")
+      matchedNpc = npcs.find((n) => n.id.toLowerCase() === trimmedLower);
+    }
+    if (!matchedNpc && cleanDigits.length >= 4) {
+      // 2. Numeric phone number match (e.g. "080-1001" or "0801001")
+      matchedNpc = npcs.find(
+        (n) => (n.phoneNumber || '').replace(/[^0-9]/g, '') === cleanDigits,
+      );
+    }
+    if (!matchedNpc && trimmedLower.length >= 3) {
+      // 3. Partial NPC ID or name match if unambiguous / first match
+      const idMatches = npcs.filter((n) => n.id.toLowerCase().includes(trimmedLower));
+      if (idMatches.length === 1) {
+        matchedNpc = idMatches[0];
+      }
+    }
 
     if (!matchedNpc) {
       soundManager.playClick();
       const rec: CallHistoryRecord = {
         id: `call_${Date.now()}`,
-        phoneNumber: rawNum || 'Unknown',
-        contactName: 'Unregistered Number',
+        phoneNumber: trimmed || 'Unknown',
+        contactName: 'Unregistered ID / Number',
         status: 'unknown',
         timestamp: Date.now(),
-        summary: 'Dialed number not registered in Aqualand Telecom directory.',
+        summary: 'Dialed NPC ID or number not found in Contacts.',
       };
       onRecordCall(rec);
       setActiveCall({
         npc: null,
-        phoneNumber: rawNum,
+        phoneNumber: trimmed || 'N/A',
         contactName: 'Aqualand Telecom Operator',
         status: 'unknown',
-        lineText: `The number "${rawNum}" is not registered. Check the Directory tab (080-1001 to 080-1018).`,
+        lineText: `No contact matches "${trimmed}". Try an NPC ID (like elder_adebayo or student_kemi) or pick directly from the Contacts list.`,
       });
       return;
     }
 
     const avail = getNpcAvailability(matchedNpc, timeOfDay);
     const script = matchedNpc.phoneCallScript;
-    const phoneNum = matchedNpc.phoneNumber || rawNum;
+    const phoneNum = matchedNpc.phoneNumber || matchedNpc.id;
 
     if (avail.isAsleep && script) {
       soundManager.playPhoneRing(phoneSettings.ringtone);
@@ -281,17 +303,21 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
         npc: matchedNpc,
         phoneNumber: phoneNum,
         contactName: matchedNpc.name,
+        dialedId: matchedNpc.id,
         status: 'asleep',
         lineText: script.asleepLine,
       });
       return;
     }
 
-    // Connected voiced call!
+    // Connected voiced call with unique phone-call-only dialogue line!
     soundManager.playPhoneRing(phoneSettings.ringtone);
-    const line = script
-      ? `${script.greeting} ${script.topicPrompt}`
-      : `Hello Tobi! ${matchedNpc.greetingLine || 'Glad you called!'}`;
+    const phoneLines = script?.phoneOnlyLines ?? [];
+    const openingLine = script
+      ? phoneLines.length > 0
+        ? `${script.greeting} ${phoneLines[0]}`
+        : `${script.greeting} ${script.topicPrompt}`
+      : `Hey Tobi! Good catching you off the clock by phone!`;
 
     const rec: CallHistoryRecord = {
       id: `call_${Date.now()}`,
@@ -300,7 +326,7 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
       npcId: matchedNpc.id,
       status: 'answered',
       timestamp: Date.now(),
-      summary: script?.greeting || 'Connected voice call',
+      summary: `Dialed ID ${matchedNpc.id} • Phone-only chat`,
     };
     onRecordCall(rec);
 
@@ -308,14 +334,16 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
       npc: matchedNpc,
       phoneNumber: phoneNum,
       contactName: matchedNpc.name,
+      dialedId: matchedNpc.id,
+      lineIndex: 0,
       status: 'answered',
-      lineText: line,
+      lineText: openingLine,
     });
 
     voiceManager.speak({
       npcId: matchedNpc.id,
       npcName: matchedNpc.name,
-      text: line,
+      text: openingLine,
       profile: matchedNpc.voiceProfile,
       voiceFile: matchedNpc.voiceFiles?.greeting || matchedNpc.voiceFile,
     });
@@ -334,6 +362,12 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
     soundManager.playClick();
     if (appId === 'speed_arena') {
       onOpenSpeedArena?.();
+      return;
+    }
+    if (appId === 'contacts') {
+      setPhoneTab('contacts');
+      setActiveCall(null);
+      setActiveApp('phone');
       return;
     }
     if (appId === 'news' && unreadUrgentArticle) {
@@ -362,6 +396,13 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
       name: 'Phone Calls',
       icon: <PhoneIcon className="w-5 h-5 text-white" />,
       color: 'bg-emerald-600',
+    },
+    {
+      id: 'contacts',
+      name: 'Contacts',
+      icon: <Users className="w-5 h-5 text-white" />,
+      color: 'bg-cyan-600',
+      badge: npcs.length,
     },
     {
       id: 'nuclear',
@@ -492,12 +533,17 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
     },
   ];
 
-  const filteredNpcs = npcs.filter(
-    (n) =>
-      n.name.toLowerCase().includes(dirFilter.toLowerCase()) ||
-      (n.phoneNumber || '').includes(dirFilter) ||
-      n.area.toLowerCase().includes(dirFilter.toLowerCase()),
-  );
+  const filteredNpcs = npcs.filter((n) => {
+    const q = dirFilter.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      n.id.toLowerCase().includes(q) ||
+      n.name.toLowerCase().includes(q) ||
+      n.title.toLowerCase().includes(q) ||
+      (n.phoneNumber || '').toLowerCase().includes(q) ||
+      n.area.toLowerCase().includes(q)
+    );
+  });
 
   return (
     <div className="absolute inset-0 bg-slate-950/85 flex items-center justify-center z-50 p-4 select-none">
@@ -806,33 +852,77 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
                   </div>
                 )}
 
-                {/* 3. Phone Calls App (Dial Pad + 18-NPC Directory + Call History + Voiced Replies) */}
+                {/* 3. Phone Calls & Contacts App (Contacts List + NPC ID Dialer + Call History + Phone-Only Dialogue) */}
                 {activeApp === 'phone' && (
                   <div className="flex-1 flex flex-col min-h-0 space-y-2.5">
                     {activeCall ? (
-                      <div className="flex-1 bg-slate-900/90 border border-emerald-500/50 rounded-2xl p-4 flex flex-col justify-between">
-                        <div className="text-center space-y-1.5">
+                      <div className="flex-1 bg-slate-900/90 border border-emerald-500/50 rounded-2xl p-4 flex flex-col justify-between overflow-y-auto">
+                        <div className="text-center space-y-1">
                           <span className="text-[10px] uppercase tracking-wider font-bold text-emerald-400">
                             {activeCall.status === 'answered'
-                              ? 'Connected Audio Call'
+                              ? 'Connected • Phone-Only Line'
                               : activeCall.status === 'asleep'
                               ? 'Voicemail • Resting'
                               : 'Network Notice'}
                           </span>
                           <h3 className="text-base font-bold text-white">{activeCall.contactName}</h3>
-                          <p className="text-xs font-mono text-cyan-300">{activeCall.phoneNumber}</p>
+                          <p className="text-[11px] font-mono text-cyan-300">
+                            {activeCall.dialedId
+                              ? `ID: ${activeCall.dialedId} • ${activeCall.phoneNumber}`
+                              : activeCall.phoneNumber}
+                          </p>
                         </div>
 
-                        <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-xs text-slate-200 leading-relaxed my-3">
+                        <div className="bg-slate-950/85 border border-slate-800 rounded-xl p-3 text-xs text-slate-200 leading-relaxed my-2.5">
+                          <div className="text-[9px] font-bold uppercase tracking-wider text-teal-400 mb-1">
+                            Off-Duty Phone Call Dialogue
+                          </div>
                           &ldquo;{activeCall.lineText}&rdquo;
                         </div>
 
                         {activeCall.status === 'answered' &&
+                          activeCall.npc?.phoneCallScript?.phoneOnlyLines &&
+                          activeCall.npc.phoneCallScript.phoneOnlyLines.length > 0 && (
+                            <button
+                              onClick={() => {
+                                soundManager.playClick();
+                                const npcRef = activeCall.npc!;
+                                const lines = npcRef.phoneCallScript?.phoneOnlyLines || [];
+                                const nextIdx = ((activeCall.lineIndex ?? 0) + 1) % lines.length;
+                                const nextLine = lines[nextIdx];
+                                setActiveCall({
+                                  ...activeCall,
+                                  lineIndex: nextIdx,
+                                  lineText: nextLine,
+                                  replied: false,
+                                });
+                                voiceManager.speak({
+                                  npcId: npcRef.id,
+                                  npcName: npcRef.name,
+                                  text: nextLine,
+                                  profile: npcRef.voiceProfile,
+                                  voiceFile:
+                                    npcRef.voiceFiles?.lines?.[
+                                      nextIdx % (npcRef.voiceFiles.lines?.length || 1)
+                                    ] || npcRef.voiceFile,
+                                });
+                              }}
+                              className="w-full mb-2 bg-cyan-950 hover:bg-cyan-900 border border-cyan-500/60 text-cyan-200 text-[11px] font-bold px-3 py-2 rounded-xl flex items-center justify-center space-x-1.5"
+                            >
+                              <Volume2 className="w-3.5 h-3.5" />
+                              <span>
+                                Next Phone-Only Line ({((activeCall.lineIndex ?? 0) % activeCall.npc.phoneCallScript.phoneOnlyLines.length) + 1}/
+                                {activeCall.npc.phoneCallScript.phoneOnlyLines.length})
+                              </span>
+                            </button>
+                          )}
+
+                        {activeCall.status === 'answered' &&
                           activeCall.npc?.phoneCallScript &&
                           !activeCall.replied && (
-                            <div className="space-y-1.5 mb-3">
+                            <div className="space-y-1.5 mb-2.5">
                               <span className="text-[10px] text-slate-400 font-semibold uppercase">
-                                Quick Reply:
+                                Phone Chat Reply:
                               </span>
                               {activeCall.npc.phoneCallScript.replies.map((rep, idx) => (
                                 <button
@@ -865,7 +955,7 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
                                         },
                                         rep.rewardPoints,
                                       );
-                                      showPhoneToast(`+${rep.rewardPoints} RP • Coordinated with ${npcRef.name}`);
+                                      showPhoneToast(`+${rep.rewardPoints} RP • Chatted with ${npcRef.name}`);
                                     }
                                   }}
                                   className="w-full text-left bg-slate-800 hover:bg-teal-900/60 border border-slate-700 hover:border-teal-400 text-teal-100 text-[11px] px-3 py-2 rounded-xl"
@@ -881,7 +971,7 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
                             voiceManager.stop();
                             setActiveCall(null);
                           }}
-                          className="w-full bg-rose-600 hover:bg-rose-500 text-white font-bold py-2.5 rounded-xl flex items-center justify-center space-x-2 text-xs"
+                          className="w-full bg-rose-600 hover:bg-rose-500 text-white font-bold py-2.5 rounded-xl flex items-center justify-center space-x-2 text-xs shrink-0"
                         >
                           <PhoneOff className="w-4 h-4" />
                           <span>End Call</span>
@@ -891,7 +981,7 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
                       <>
                         {/* Sub-tabs */}
                         <div className="grid grid-cols-3 gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800 shrink-0">
-                          {(['directory', 'dial', 'recents'] as const).map((t) => (
+                          {(['contacts', 'dial', 'recents'] as const).map((t) => (
                             <button
                               key={t}
                               onClick={() => {
@@ -904,18 +994,22 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
                                   : 'text-slate-400 hover:text-white'
                               }`}
                             >
-                              {t === 'recents' ? `Recents (${callHistory.length})` : t}
+                              {t === 'contacts'
+                                ? `Contacts (${npcs.length})`
+                                : t === 'recents'
+                                ? `Recents (${callHistory.length})`
+                                : 'Dial ID'}
                             </button>
                           ))}
                         </div>
 
-                        {phoneTab === 'directory' && (
+                        {phoneTab === 'contacts' && (
                           <div className="flex-1 flex flex-col min-h-0 space-y-2">
                             <input
                               type="text"
                               value={dirFilter}
                               onChange={(e) => setDirFilter(e.target.value)}
-                              placeholder="Search name or 080-10xx..."
+                              placeholder="Search NPC ID (elder_adebayo), name, or 080-10xx..."
                               className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                             />
                             <div className="flex-1 overflow-y-auto space-y-1.5 pr-1">
@@ -924,14 +1018,14 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
                                 return (
                                   <button
                                     key={npc.id}
-                                    onClick={() => handlePlaceCall(npc.phoneNumber || '', npc)}
+                                    onClick={() => handlePlaceCall(npc.id, npc)}
                                     className="w-full bg-slate-800/80 hover:bg-slate-700 p-2.5 rounded-xl border border-slate-700 text-left flex items-center justify-between gap-2"
                                   >
-                                    <div className="min-w-0">
+                                    <div className="min-w-0 flex-1">
                                       <div className="flex items-center space-x-1.5">
                                         <span className="text-xs font-bold text-white truncate">{npc.name}</span>
                                         <span
-                                          className={`text-[9px] px-1.5 py-0.5 rounded font-semibold ${
+                                          className={`text-[9px] px-1.5 py-0.5 rounded font-semibold shrink-0 ${
                                             avail.isAsleep
                                               ? 'bg-indigo-950 text-indigo-300'
                                               : 'bg-emerald-950 text-emerald-300'
@@ -940,11 +1034,19 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
                                           {avail.status}
                                         </span>
                                       </div>
-                                      <span className="text-[10px] font-mono text-cyan-300">
-                                        {npc.phoneNumber} &bull; {npc.title}
-                                      </span>
+                                      <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                                        <span className="text-[9px] font-mono bg-slate-950 text-amber-300 border border-amber-500/40 px-1.5 py-0.5 rounded">
+                                          ID: {npc.id}
+                                        </span>
+                                        <span className="text-[10px] font-mono text-cyan-300 truncate">
+                                          {npc.phoneNumber} &bull; {npc.title}
+                                        </span>
+                                      </div>
                                     </div>
-                                    <PhoneIcon className="w-4 h-4 text-emerald-400 shrink-0" />
+                                    <div className="flex items-center space-x-1 bg-emerald-600/20 border border-emerald-500/40 px-2 py-1 rounded-lg shrink-0">
+                                      <PhoneIcon className="w-3.5 h-3.5 text-emerald-400" />
+                                      <span className="text-[10px] font-bold text-emerald-300">Dial</span>
+                                    </div>
                                   </button>
                                 );
                               })}
@@ -953,26 +1055,56 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
                         )}
 
                         {phoneTab === 'dial' && (
-                          <div className="flex-1 flex flex-col justify-between">
-                            <div className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-center">
-                              <div className="text-lg font-mono font-bold text-white tracking-wider min-h-[1.75rem]">
-                                {dialDigits || '080-1001'}
+                          <div className="flex-1 flex flex-col justify-between min-h-0 space-y-2">
+                            <div className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 space-y-1">
+                              <div className="flex items-center space-x-1.5">
+                                <Hash className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                                <input
+                                  type="text"
+                                  value={dialDigits}
+                                  onChange={(e) => setDialDigits(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && dialDigits.trim()) {
+                                      handlePlaceCall(dialDigits);
+                                    }
+                                  }}
+                                  placeholder="Type NPC ID (elder_adebayo) or 080-1001"
+                                  className="w-full bg-transparent text-xs font-mono font-bold text-white placeholder-slate-500 focus:outline-none"
+                                />
                               </div>
                               <div className="text-[10px] text-slate-400">
-                                Dial Aqualand numbers 080-1001 through 080-1018
+                                Enter any NPC ID (e.g. <span className="text-amber-300 font-mono">student_kemi</span>) or number <span className="text-cyan-300 font-mono">080-1001..1018</span>
                               </div>
                             </div>
 
-                            <div className="grid grid-cols-3 gap-2 my-2">
+                            {/* Quick NPC ID Chips */}
+                            <div className="flex gap-1.5 overflow-x-auto pb-0.5 shrink-0">
+                              {['elder_adebayo', 'shopkeeper_ngozi', 'student_kemi', 'technician_chioma', 'ranger_binta'].map(
+                                (sampleId) => (
+                                  <button
+                                    key={sampleId}
+                                    onClick={() => {
+                                      soundManager.playClick();
+                                      setDialDigits(sampleId);
+                                    }}
+                                    className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-mono text-amber-300 whitespace-nowrap shrink-0"
+                                  >
+                                    {sampleId}
+                                  </button>
+                                ),
+                              )}
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-1.5">
                               {['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'].map(
                                 (keyChar) => (
                                   <button
                                     key={keyChar}
                                     onClick={() => {
                                       soundManager.playDtmfTone(keyChar);
-                                      setDialDigits((d) => (d.length < 12 ? d + keyChar : d));
+                                      setDialDigits((d) => (d.length < 28 ? d + keyChar : d));
                                     }}
-                                    className="h-11 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm border border-slate-700"
+                                    className="h-10 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm border border-slate-700"
                                   >
                                     {keyChar}
                                   </button>
@@ -989,11 +1121,11 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
                                 <Delete className="w-4 h-4" />
                               </button>
                               <button
-                                onClick={() => handlePlaceCall(dialDigits || '080-1001')}
+                                onClick={() => handlePlaceCall(dialDigits || 'elder_adebayo')}
                                 className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl flex items-center justify-center space-x-2 text-xs"
                               >
                                 <PhoneIcon className="w-4 h-4" />
-                                <span>Call Number</span>
+                                <span>Dial NPC ID / Number</span>
                               </button>
                             </div>
                           </div>
@@ -1003,17 +1135,27 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
                           <div className="flex-1 overflow-y-auto space-y-1.5 pr-1">
                             {callHistory.length === 0 ? (
                               <p className="text-xs text-slate-400 text-center py-8">
-                                No calls logged yet. Dial an Aqualand number or select a contact!
+                                No calls logged yet. Open Contacts or dial an NPC ID!
                               </p>
                             ) : (
                               callHistory.map((c) => (
-                                <div
+                                <button
                                   key={c.id}
-                                  className="bg-slate-800/70 border border-slate-700 p-2.5 rounded-xl flex items-center justify-between gap-2"
+                                  onClick={() => {
+                                    if (c.npcId) {
+                                      const found = npcs.find((n) => n.id === c.npcId);
+                                      handlePlaceCall(c.npcId, found);
+                                    } else {
+                                      handlePlaceCall(c.phoneNumber);
+                                    }
+                                  }}
+                                  className="w-full text-left bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700 p-2.5 rounded-xl flex items-center justify-between gap-2"
                                 >
                                   <div className="min-w-0">
                                     <div className="text-xs font-bold text-white truncate">{c.contactName}</div>
-                                    <div className="text-[10px] font-mono text-cyan-300">{c.phoneNumber}</div>
+                                    <div className="text-[10px] font-mono text-cyan-300">
+                                      {c.npcId ? `${c.npcId} • ${c.phoneNumber}` : c.phoneNumber}
+                                    </div>
                                     <div className="text-[10px] text-slate-400 truncate">{c.summary}</div>
                                   </div>
                                   <span
@@ -1027,7 +1169,7 @@ export const SmartphoneModal: React.FC<SmartphoneModalProps> = ({
                                   >
                                     {c.status}
                                   </span>
-                                </div>
+                                </button>
                               ))
                             )}
                           </div>
