@@ -255,6 +255,8 @@ export interface NPCLimbRig {
   head: THREE.Group;
   leftArm: THREE.Group;
   rightArm: THREE.Group;
+  leftForearm?: THREE.Group;
+  rightForearm?: THREE.Group;
   leftLeg: THREE.Group;
   rightLeg: THREE.Group;
 }
@@ -264,42 +266,76 @@ export function createNPCModel(npc: NPCData, textures: WorldTextures): THREE.Gro
   const bodyPivot = new THREE.Group();
   group.add(bodyPivot);
 
-  const skinMat = new THREE.MeshStandardMaterial({ color: npc.skinColor, roughness: 0.7 });
-  const shirtMat = new THREE.MeshStandardMaterial({ color: npc.shirtColor, roughness: 0.65 });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x28323e, roughness: 0.8 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: npc.skinColor, roughness: 0.72, metalness: 0.02 });
+  const shirtMat = new THREE.MeshStandardMaterial({ color: npc.shirtColor, roughness: 0.62, metalness: 0.06 });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x28323e, roughness: 0.88, metalness: 0.04 });
+  const shoeMat = new THREE.MeshStandardMaterial({ color: 0x1e1b18, roughness: 0.42, metalness: 0.12 });
+  const beltMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.35, metalness: 0.45 });
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25, metalness: 0.1 });
 
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.78, 0.36), shirtMat);
-  torso.position.y = 1.16;
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.76, 0.36), shirtMat);
+  torso.position.y = 1.17;
   torso.castShadow = true;
   bodyPivot.add(torso);
+
+  const belt = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.38), beltMat);
+  belt.position.y = 0.82;
+  bodyPivot.add(belt);
 
   const leftLeg = new THREE.Group();
   leftLeg.position.set(-0.15, 0.78, 0);
   bodyPivot.add(leftLeg);
-  const legLMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.46, 6, 8), pantsMat);
-  legLMesh.position.y = -0.32;
+  const legLMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.44, 6, 8), pantsMat);
+  legLMesh.position.y = -0.31;
   legLMesh.castShadow = true;
   leftLeg.add(legLMesh);
+  const shoeL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.11, 0.28), shoeMat);
+  shoeL.position.set(0, -0.71, 0.04);
+  leftLeg.add(shoeL);
 
   const rightLeg = new THREE.Group();
   rightLeg.position.set(0.15, 0.78, 0);
   bodyPivot.add(rightLeg);
   const legRMesh = legLMesh.clone();
   rightLeg.add(legRMesh);
+  const shoeR = shoeL.clone();
+  rightLeg.add(shoeR);
 
+  // Articulated Left Arm + Forearm + Hand
   const leftArm = new THREE.Group();
-  leftArm.position.set(-0.39, 1.46, 0);
+  leftArm.position.set(-0.39, 1.48, 0);
   bodyPivot.add(leftArm);
-  const armLMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.42, 6, 8), shirtMat);
-  armLMesh.position.y = -0.25;
-  leftArm.add(armLMesh);
+  const upperArmL = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.18, 6, 8), shirtMat);
+  upperArmL.position.y = -0.12;
+  upperArmL.castShadow = true;
+  leftArm.add(upperArmL);
 
+  const leftForearm = new THREE.Group();
+  leftForearm.position.set(0, -0.24, 0);
+  leftArm.add(leftForearm);
+  const lowerArmL = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.18, 6, 8), skinMat);
+  lowerArmL.position.y = -0.12;
+  leftForearm.add(lowerArmL);
+  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), skinMat);
+  handL.position.y = -0.26;
+  leftForearm.add(handL);
+
+  // Articulated Right Arm + Forearm + Hand
   const rightArm = new THREE.Group();
-  rightArm.position.set(0.39, 1.46, 0);
+  rightArm.position.set(0.39, 1.48, 0);
   bodyPivot.add(rightArm);
-  const armRMesh = armLMesh.clone();
-  rightArm.add(armRMesh);
+  const upperArmR = upperArmL.clone();
+  rightArm.add(upperArmR);
 
+  const rightForearm = new THREE.Group();
+  rightForearm.position.set(0, -0.24, 0);
+  rightArm.add(rightForearm);
+  const lowerArmR = lowerArmL.clone();
+  rightForearm.add(lowerArmR);
+  const handR = handL.clone();
+  rightForearm.add(handR);
+
+  // Expressive Head + Eyes
   const head = new THREE.Group();
   head.position.y = 1.78;
   bodyPivot.add(head);
@@ -307,6 +343,13 @@ export function createNPCModel(npc: NPCData, textures: WorldTextures): THREE.Gro
   const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 14), skinMat);
   cranium.castShadow = true;
   head.add(cranium);
+
+  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), eyeMat);
+  eyeL.position.set(-0.085, 0.03, 0.215);
+  head.add(eyeL);
+  const eyeR = eyeL.clone();
+  eyeR.position.x = 0.085;
+  head.add(eyeR);
 
   if (npc.hatColor !== undefined) {
     const hatMat = new THREE.MeshStandardMaterial({ color: npc.hatColor, roughness: 0.65 });
@@ -350,7 +393,16 @@ export function createNPCModel(npc: NPCData, textures: WorldTextures): THREE.Gro
   marker.name = 'npc_marker';
   group.add(marker);
 
-  const rig: NPCLimbRig = { bodyPivot, head, leftArm, rightArm, leftLeg, rightLeg };
+  const rig: NPCLimbRig = {
+    bodyPivot,
+    head,
+    leftArm,
+    rightArm,
+    leftForearm,
+    rightForearm,
+    leftLeg,
+    rightLeg,
+  };
   group.userData.rig = rig;
 
   const [nx, , nz] = npc.position;

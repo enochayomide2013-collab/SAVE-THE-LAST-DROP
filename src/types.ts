@@ -255,6 +255,8 @@ export interface NPCLoreTopic {
   storyDiscovery?: Omit<StoryDiscovery, 'chapter'>;
 }
 
+export type NPCDialogueGesture = 'idle' | 'wave' | 'shrug' | 'talk' | 'nod' | 'point';
+
 export interface NPCVoiceFileMap {
   intro: string;
   greeting?: string;

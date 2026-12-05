@@ -14,7 +14,7 @@ import {
   Sparkles,
   RotateCcw,
 } from 'lucide-react';
-import { DialogueChoice, NPCData, NPCLoreTopic } from '../types';
+import { DialogueChoice, NPCData, NPCDialogueGesture, NPCLoreTopic } from '../types';
 import { soundManager } from '../audio/soundManager';
 import { voiceManager } from '../audio/voiceManager';
 
@@ -27,6 +27,7 @@ interface DialogueBoxProps {
   onChoiceAction: (choice: DialogueChoice) => void;
   onLoreTopicAction?: (topic: NPCLoreTopic) => void;
   onGreetAction?: (npc: NPCData) => void;
+  onGestureChange?: (npcId: string, gesture: NPCDialogueGesture, durationSec?: number) => void;
   onComplete: () => void;
 }
 
@@ -39,6 +40,7 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
   onChoiceAction,
   onLoreTopicAction,
   onGreetAction,
+  onGestureChange,
   onComplete,
 }) => {
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -94,7 +96,29 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
 
   const activeVoiceFile = resolveVoiceFile();
 
-  const speakCurrentLine = (line: string, voiceFileOverride?: string) => {
+  const resolveDialogueGesture = (line: string, isInitialOpen: boolean): NPCDialogueGesture => {
+    if (choiceReply) return 'nod';
+    if (greetingView) {
+      return npc.townGossip ? 'shrug' : 'wave';
+    }
+    if (activeLoreTopic) {
+      return /\?|secret|mystery|wonder/i.test(line) ? 'shrug' : 'talk';
+    }
+    if (isInitialOpen || currentIndex === 0) {
+      return 'wave';
+    }
+    if (/\?|wonder|frozen|stuck|broken|disappear|mystery|not sure|problem|leak/i.test(line)) {
+      return 'shrug';
+    }
+    if (/ahead|follow|pump|valve|check|help|over there|bridge|look/i.test(line)) {
+      return 'point';
+    }
+    return 'talk';
+  };
+
+  const speakCurrentLine = (line: string, voiceFileOverride?: string, gestureOverride?: NPCDialogueGesture) => {
+    const gesture = gestureOverride ?? resolveDialogueGesture(line, false);
+    onGestureChange?.(npc.id, gesture, 3.0);
     voiceManager.setVolume(masterVolume);
     voiceManager.speak({
       npcId: npc.id,
@@ -104,7 +128,10 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
       voiceFile: voiceFileOverride ?? activeVoiceFile,
       muted: voiceMuted,
       onStart: () => setIsSpeaking(true),
-      onEnd: () => setIsSpeaking(false),
+      onEnd: () => {
+        setIsSpeaking(false);
+        onGestureChange?.(npc.id, 'idle', 0);
+      },
     });
   };
 
@@ -119,12 +146,17 @@ export const DialogueBox: React.FC<DialogueBoxProps> = ({
       setActiveLoreTopic(null);
       setGreetingView(false);
       const openingFile = npc.voiceFiles?.lines?.[0] || npc.voiceFiles?.intro || npc.voiceFile;
-      speakCurrentLine(npc.dialogueSequence[0] ?? '', openingFile);
+      speakCurrentLine(npc.dialogueSequence[0] ?? '', openingFile, 'wave');
     } else {
-      speakCurrentLine(displayLine, activeVoiceFile);
+      speakCurrentLine(
+        displayLine,
+        activeVoiceFile,
+        resolveDialogueGesture(displayLine, currentIndex === 0 && !greetingView && !activeLoreTopic && !choiceReply),
+      );
     }
     return () => {
       voiceManager.stop();
+      onGestureChange?.(npc.id, 'idle', 0);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [npc.id, currentIndex, choiceReply, activeLoreTopic?.id, greetingView, voiceMuted]);

@@ -1280,6 +1280,9 @@ export default function App() {
         sd.weather,
       );
       engineRef.current.setPaused(gameState !== 'playing' && gameState !== 'racing');
+      if (gameState !== 'dialogue') {
+        engineRef.current.setDialogueAnimation(null, 'idle');
+      }
     }
 
     if (!sessionActive && engineRef.current) {
@@ -2289,6 +2292,9 @@ export default function App() {
           subtitlesEnabled={saveData.settings.subtitlesEnabled}
           onChoiceAction={handleDialogueChoice}
           onLoreTopicAction={handleLoreTopicAction}
+          onGestureChange={(npcId, gesture, durationSec) => {
+            engineRef.current?.setDialogueAnimation(npcId, gesture, durationSec);
+          }}
           onGreetAction={(greetedNpc) => {
             const already = (saveDataRef.current.greetedNpcIds || []).includes(greetedNpc.id);
             if (!already && greetedNpc.townGossip) {
@@ -2315,6 +2321,7 @@ export default function App() {
             }
           }}
           onComplete={() => {
+            engineRef.current?.setDialogueAnimation(null, 'idle');
             setActiveNPC(null);
             setGameState('playing');
           }}

@@ -11,6 +11,7 @@ import {
   GameSettings,
   InteractiveObject,
   NPCData,
+  NPCDialogueGesture,
   RaceHudState,
   RaceMode,
   RaceTrackId,
@@ -20,6 +21,7 @@ import {
   WeatherType,
 } from '../types';
 import { soundManager } from '../audio/soundManager';
+import { spatialAudioManager, SpatialNpcInput } from '../audio/spatialAudioManager';
 import { TimeManipulationManager, WorldTimeSnapshot } from './timeManager';
 import { PhysicalRaceManager } from './raceSystem';
 import { BUILDING_INTERIORS, WILDLIFE_SPECS, WildlifeSpec } from './worldCatalog';
@@ -166,8 +168,15 @@ export class GameEngine {
     wpIdx: number;
     walkPhase: number;
     pauseTimer: number;
+    ambientWaveTimer: number;
+    greetCooldown: number;
     evacuated: boolean;
   }[] = [];
+  private spatialNpcInputs: SpatialNpcInput[] = [];
+  private activeDialogueNpcId: string | null = null;
+  private activeDialogueGesture: NPCDialogueGesture = 'idle';
+  private dialogueGestureTimer = 0;
+  private dialogueGestureElapsed = 0;
   private objEntries: { mesh: THREE.Group; data: InteractiveObject }[] = [];
   private wildlifeEntries: {
     mesh: THREE.Group;
@@ -821,7 +830,7 @@ export class GameEngine {
         const [cx, cz] = this.resolveCollisions(wp.x, wp.z);
         return new THREE.Vector3(cx, groundHeightAt(cx, cz), cz);
       });
-      this.npcEntries.push({
+      const entry = {
         mesh,
         data: npc,
         basePos: base,
@@ -829,7 +838,15 @@ export class GameEngine {
         wpIdx: 1,
         walkPhase: Math.random() * Math.PI * 2,
         pauseTimer: 0.5 + Math.random() * 2,
+        ambientWaveTimer: 0,
+        greetCooldown: 0,
         evacuated: false,
+      };
+      this.npcEntries.push(entry);
+      this.spatialNpcInputs.push({
+        data: npc,
+        position: mesh.position,
+        active: true,
       });
     }
 
@@ -964,6 +981,28 @@ export class GameEngine {
       this.isDragging = false;
       this.isCurrentlyRunning = false;
     }
+    spatialAudioManager.setPlaybackFlags({
+      paused: p,
+      ducked: !!this.activeDialogueNpcId,
+      frozen: this.timeManager.getUiState().timeStopActive,
+    });
+  }
+
+  public setDialogueAnimation(
+    npcId: string | null,
+    gesture: NPCDialogueGesture = 'idle',
+    durationSec = 2.8,
+  ) {
+    this.activeDialogueNpcId = npcId;
+    this.activeDialogueGesture = gesture;
+    this.dialogueGestureTimer = npcId ? durationSec : 0;
+    this.dialogueGestureElapsed = 0;
+    spatialAudioManager.unlock();
+    spatialAudioManager.setPlaybackFlags({
+      paused: this.paused,
+      ducked: !!npcId,
+      frozen: this.timeManager.getUiState().timeStopActive,
+    });
   }
 
   public toggleRunMode(): boolean {
@@ -1155,6 +1194,7 @@ export class GameEngine {
     if (settings.maxSpeedLimitMph !== undefined) {
       this.maxTurboSpeedMph = Math.max(200, Math.min(2500, Math.round(settings.maxSpeedLimitMph)));
     }
+    spatialAudioManager.setVolume(settings.masterVolume, settings.sfxVolume);
   }
 
   public setSpeedLimit(mph: number) {
@@ -1443,6 +1483,7 @@ export class GameEngine {
   }
 
   private handleKeyDown(e: KeyboardEvent) {
+    spatialAudioManager.unlock();
     this.keys[e.code] = true;
     this.shiftHeld = e.shiftKey;
     if (this.paused) return;
@@ -1513,6 +1554,7 @@ export class GameEngine {
   }
 
   private handleMouseDown(e: MouseEvent) {
+    spatialAudioManager.unlock();
     if (e.button === 0 || e.button === 2) {
       this.isDragging = true;
       this.prevMouseX = e.clientX;
@@ -2097,14 +2139,19 @@ export class GameEngine {
     animateSpray(this.leakParticles);
     animateSpray(this.cleanWaterParticles);
 
-    // Living Walking NPCs (obstacle-avoiding patrol, articulated limb swing, daily schedules & greeting face-turn)
+    // Living Walking NPCs (obstacle-avoiding patrol, articulated limb swing, daily schedules & greeting/dialogue gestures)
     const elapsed = this.clock.elapsedTime;
-    for (const n of this.npcEntries) {
+    for (let i = 0; i < this.npcEntries.length; i++) {
+      const n = this.npcEntries[i];
+      const spatialEntry = this.spatialNpcInputs[i];
       const marker = n.mesh.getObjectByName('npc_marker');
       if (marker) {
         marker.position.y = 2.45 + Math.sin(elapsed * 2.5) * 0.08;
         marker.rotation.y += dt * 1.4;
       }
+
+      if (n.greetCooldown > 0) n.greetCooldown = Math.max(0, n.greetCooldown - dt);
+      if (n.ambientWaveTimer > 0) n.ambientWaveTimer = Math.max(0, n.ambientWaveTimer - dt);
 
       const distToTobi = n.mesh.position.distanceTo(this.tobiPos);
       const rig = n.mesh.userData.rig as NPCLimbRig | undefined;
@@ -2121,32 +2168,34 @@ export class GameEngine {
         const room = this.interiorRooms.get(sleepSlot.indoorBuildingId);
         if (room) {
           n.mesh.position.set(room.spawnPos.x - 1.6, 200.05, -room.def.roomSize[2] * 0.15);
+          if (spatialEntry) spatialEntry.active = false;
           if (rig) {
-            rig.leftLeg.rotation.x = 0;
-            rig.rightLeg.rotation.x = 0;
-            rig.leftArm.rotation.x = 0;
-            rig.rightArm.rotation.x = 0;
+            this.applyNpcGesturePose(rig, 'idle', elapsed, dt);
           }
           continue;
         }
       }
 
+      if (spatialEntry) spatialEntry.active = !n.evacuated;
+
       if (distToTobi < 4.8 && !this.activeInteriorId) {
+        // Trigger a friendly initial wave when Tobi walks close
+        if (n.greetCooldown <= 0 && n.ambientWaveTimer <= 0 && !n.evacuated) {
+          n.ambientWaveTimer = 1.9;
+          n.greetCooldown = 14;
+        }
         // Pause walking and turn warmly toward Tobi
         const angle = Math.atan2(this.tobiPos.x - n.mesh.position.x, this.tobiPos.z - n.mesh.position.z);
         n.mesh.rotation.y = THREE.MathUtils.damp(n.mesh.rotation.y, angle, 6, dt);
         if (rig) {
-          rig.leftLeg.rotation.x = THREE.MathUtils.damp(rig.leftLeg.rotation.x, 0, 8, dt);
-          rig.rightLeg.rotation.x = THREE.MathUtils.damp(rig.rightLeg.rotation.x, 0, 8, dt);
-          rig.leftArm.rotation.x = THREE.MathUtils.damp(rig.leftArm.rotation.x, 0.1, 6, dt);
-          rig.rightArm.rotation.x = THREE.MathUtils.damp(rig.rightArm.rotation.x, -0.1, 6, dt);
+          const pose: NPCDialogueGesture = n.ambientWaveTimer > 0 ? 'wave' : 'idle';
+          this.applyNpcGesturePose(rig, pose, elapsed, dt);
         }
       } else if (!n.evacuated && n.waypoints.length > 1) {
         if (n.pauseTimer > 0) {
           n.pauseTimer -= dt;
           if (rig) {
-            rig.leftLeg.rotation.x = THREE.MathUtils.damp(rig.leftLeg.rotation.x, 0, 8, dt);
-            rig.rightLeg.rotation.x = THREE.MathUtils.damp(rig.rightLeg.rotation.x, 0, 8, dt);
+            this.applyNpcGesturePose(rig, 'idle', elapsed, dt);
           }
         } else {
           const wp = n.waypoints[n.wpIdx];
@@ -2172,11 +2221,41 @@ export class GameEngine {
               rig.rightLeg.rotation.x = -swing;
               rig.leftArm.rotation.x = -swing * 0.7;
               rig.rightArm.rotation.x = swing * 0.7;
+              rig.leftArm.rotation.z = THREE.MathUtils.damp(rig.leftArm.rotation.z, 0, 8, dt);
+              rig.rightArm.rotation.z = THREE.MathUtils.damp(rig.rightArm.rotation.z, 0, 8, dt);
+              if (rig.leftForearm) {
+                rig.leftForearm.rotation.x = THREE.MathUtils.damp(rig.leftForearm.rotation.x, -0.22, 8, dt);
+                rig.leftForearm.rotation.z = THREE.MathUtils.damp(rig.leftForearm.rotation.z, 0, 8, dt);
+              }
+              if (rig.rightForearm) {
+                rig.rightForearm.rotation.x = THREE.MathUtils.damp(rig.rightForearm.rotation.x, -0.22, 8, dt);
+                rig.rightForearm.rotation.z = THREE.MathUtils.damp(rig.rightForearm.rotation.z, 0, 8, dt);
+              }
+              rig.head.rotation.x = THREE.MathUtils.damp(rig.head.rotation.x, 0, 8, dt);
+              rig.head.rotation.y = THREE.MathUtils.damp(rig.head.rotation.y, 0, 8, dt);
+              rig.head.rotation.z = THREE.MathUtils.damp(rig.head.rotation.z, 0, 8, dt);
+              rig.bodyPivot.rotation.z = THREE.MathUtils.damp(rig.bodyPivot.rotation.z, 0, 8, dt);
               rig.bodyPivot.position.y = Math.abs(Math.cos(n.walkPhase)) * 0.04;
             }
           }
         }
       }
+    }
+
+    // Update 3D Spatial Audio Listener, Town Center Bustle & Nearby NPC Chatter
+    spatialAudioManager.setPlaybackFlags({
+      paused: this.paused,
+      ducked: !!this.activeDialogueNpcId,
+      frozen: freezeWorld,
+    });
+    if (!freezeWorld) {
+      spatialAudioManager.update(
+        this.tobiPos,
+        this.camYaw,
+        this.timeOfDay,
+        !!this.activeInteriorId,
+        this.spatialNpcInputs,
+      );
     }
 
     // Roaming Wildlife animation
@@ -2456,6 +2535,134 @@ export class GameEngine {
     this.frameId = window.setTimeout(poll, 5);
   }
 
+  private applyNpcGesturePose(
+    rig: NPCLimbRig,
+    gesture: NPCDialogueGesture,
+    t: number,
+    dt: number,
+  ) {
+    let lArmX = 0.05;
+    let lArmZ = 0.06;
+    let rArmX = -0.05;
+    let rArmZ = -0.06;
+    let lForeX = -0.1;
+    let lForeZ = 0;
+    let rForeX = -0.1;
+    let rForeZ = 0;
+    let headX = 0;
+    let headY = 0;
+    let headZ = 0;
+    let bodyY = Math.sin(t * 2.1) * 0.012;
+    let bodyZ = 0;
+
+    if (gesture === 'wave') {
+      rArmX = -0.35;
+      rArmZ = 2.25; // Right arm raised high outward
+      rForeX = -0.35;
+      rForeZ = Math.sin(t * 9.5) * 0.42;
+      lArmX = 0.08;
+      lArmZ = -0.08;
+      headZ = -0.08;
+      headY = Math.sin(t * 2.8) * 0.1;
+      bodyZ = -0.04;
+      bodyY = 0.02 + Math.abs(Math.sin(t * 4.7)) * 0.025;
+    } else if (gesture === 'shrug') {
+      lArmX = -0.45;
+      lArmZ = -0.58;
+      rArmX = -0.45;
+      rArmZ = 0.58;
+      lForeX = -1.15;
+      lForeZ = -0.38;
+      rForeX = -1.15;
+      rForeZ = 0.38;
+      headZ = Math.sin(t * 3.8) * 0.16;
+      headY = Math.sin(t * 2.5) * 0.14;
+      bodyY = 0.045;
+    } else if (gesture === 'talk') {
+      lArmX = -0.38 + Math.sin(t * 4.8) * 0.18;
+      rArmX = -0.46 + Math.cos(t * 5.4) * 0.22;
+      lArmZ = -0.14;
+      rArmZ = 0.14;
+      lForeX = -0.78 + Math.sin(t * 5.8) * 0.2;
+      rForeX = -0.82 + Math.cos(t * 6.2) * 0.22;
+      headX = Math.sin(t * 5.5) * 0.09;
+      headY = Math.sin(t * 2.6) * 0.08;
+      bodyY = Math.sin(t * 3.2) * 0.018;
+    } else if (gesture === 'nod') {
+      lArmX = -0.22;
+      rArmX = -0.22;
+      lForeX = -0.55;
+      rForeX = -0.55;
+      headX = 0.08 + Math.sin(t * 6.8) * 0.22;
+      bodyY = Math.sin(t * 6.8) * 0.02;
+    } else if (gesture === 'point') {
+      rArmX = -1.32;
+      rArmZ = 0.12;
+      rForeX = -0.16;
+      lArmX = 0.06;
+      headX = -0.04;
+      headY = -0.12;
+    }
+
+    const damp = (cur: number, target: number) => THREE.MathUtils.damp(cur, target, 9, dt);
+    rig.leftLeg.rotation.x = damp(rig.leftLeg.rotation.x, 0);
+    rig.rightLeg.rotation.x = damp(rig.rightLeg.rotation.x, 0);
+    rig.leftArm.rotation.x = damp(rig.leftArm.rotation.x, lArmX);
+    rig.leftArm.rotation.z = damp(rig.leftArm.rotation.z, lArmZ);
+    rig.rightArm.rotation.x = damp(rig.rightArm.rotation.x, rArmX);
+    rig.rightArm.rotation.z = damp(rig.rightArm.rotation.z, rArmZ);
+    if (rig.leftForearm) {
+      rig.leftForearm.rotation.x = damp(rig.leftForearm.rotation.x, lForeX);
+      rig.leftForearm.rotation.z = damp(rig.leftForearm.rotation.z, lForeZ);
+    }
+    if (rig.rightForearm) {
+      rig.rightForearm.rotation.x = damp(rig.rightForearm.rotation.x, rForeX);
+      rig.rightForearm.rotation.z = damp(rig.rightForearm.rotation.z, rForeZ);
+    }
+    rig.head.rotation.x = damp(rig.head.rotation.x, headX);
+    rig.head.rotation.y = damp(rig.head.rotation.y, headY);
+    rig.head.rotation.z = damp(rig.head.rotation.z, headZ);
+    rig.bodyPivot.position.y = damp(rig.bodyPivot.position.y, bodyY);
+    rig.bodyPivot.rotation.z = damp(rig.bodyPivot.rotation.z, bodyZ);
+  }
+
+  private updateDialogueVisuals(dt: number) {
+    if (!this.activeDialogueNpcId) return;
+    this.dialogueGestureElapsed += dt;
+    if (this.dialogueGestureTimer > 0) {
+      this.dialogueGestureTimer -= dt;
+      if (this.dialogueGestureTimer <= 0 && this.activeDialogueGesture !== 'idle') {
+        this.activeDialogueGesture = 'idle';
+      }
+    }
+
+    const entry = this.npcEntries.find((n) => n.data.id === this.activeDialogueNpcId);
+    if (entry) {
+      const angle = Math.atan2(
+        this.tobiPos.x - entry.mesh.position.x,
+        this.tobiPos.z - entry.mesh.position.z,
+      );
+      entry.mesh.rotation.y = THREE.MathUtils.damp(entry.mesh.rotation.y, angle, 8, dt);
+      const rig = entry.mesh.userData.rig as NPCLimbRig | undefined;
+      if (rig) {
+        this.applyNpcGesturePose(
+          rig,
+          this.activeDialogueGesture,
+          this.dialogueGestureElapsed,
+          dt,
+        );
+      }
+    }
+
+    spatialAudioManager.update(
+      this.tobiPos,
+      this.camYaw,
+      this.timeOfDay,
+      !!this.activeInteriorId,
+      this.spatialNpcInputs,
+    );
+  }
+
   private tick = () => {
     if (this.disposed) return;
     const dt = Math.min(this.clock.getDelta(), 0.1);
@@ -2491,6 +2698,8 @@ export class GameEngine {
         }
         this.updateProximityAndArea(dt);
       }
+    } else if (this.activeDialogueNpcId) {
+      this.updateDialogueVisuals(dt);
     }
 
     this.renderer.render(this.scene, this.camera);
@@ -2504,6 +2713,8 @@ export class GameEngine {
 
   public destroy() {
     this.disposed = true;
+    this.activeDialogueNpcId = null;
+    spatialAudioManager.silence();
     this.raceManager?.stopRace();
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
