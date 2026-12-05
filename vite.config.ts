@@ -84,8 +84,9 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
-          type: 'module',
+          // Disabled in dev because HMR WebSocket transport is disabled in this environment;
+          // VitePWA still builds the full service worker & manifest for production builds.
+          enabled: false,
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like
